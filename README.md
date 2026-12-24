@@ -30,9 +30,17 @@ The app and the server share the same library file, and the app reloads it when 
 Needs Go 1.27.
 
 ```sh
-go tool mygo dev     # run a development build with live reload
+go tool mygo dev     # run TubeShelf Dev, a development build with live reload
 go tool mygo build   # build TubeShelf.app and a .dmg into build/
 CGO_ENABLED=0 go test ./...
 ```
 
 The library lives in `~/Library/Application Support/TubeShelf/library.json`.
+
+Development runs keep theirs in `~/Library/Application Support/TubeShelf Dev`, and show "Dev" in the menu bar and the window. These are `go tool mygo dev`, which makes an app of its own that runs beside the installed one, `go run .`, and any build with `TUBESHELF_DEV=1` in its environment, `mcp` included:
+
+```sh
+TUBESHELF_DEV=1 build/darwin-arm64/TubeShelf.app/Contents/MacOS/TubeShelf mcp
+```
+
+Downloaded videos are ytpl's, so both see the same ones, and moving one to the Trash from TubeShelf Dev really moves it.

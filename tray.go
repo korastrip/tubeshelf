@@ -47,12 +47,16 @@ func (a *app) addTray() {
 		log.Println("tray:", err)
 		return
 	}
-	tray, err := mygo.NewTray(mygo.TrayOptions{ID: "main", Icon: img.Bytes(), IconIsTemplate: true, ToolTip: "TubeShelf"})
+	opts := mygo.TrayOptions{ID: "main", Icon: img.Bytes(), IconIsTemplate: true, ToolTip: dataName(isDev)}
+	if isDev {
+		opts.Title = "Dev"
+	}
+	tray, err := mygo.NewTray(opts)
 	if err != nil {
 		log.Println("tray:", err)
 		return
 	}
-	labelTray("TubeShelf")
+	labelTray(opts.ToolTip)
 	// The menu before is kept: it may still be open as it is replaced.
 	var menu, before *mygo.Menu
 	shown := ""
@@ -107,11 +111,11 @@ func (a *app) trayItems(atLogin bool) []*mygo.MenuItem {
 	}
 	return append(items,
 		mygo.Separator(),
-		&mygo.MenuItem{Label: "Ouvrir TubeShelf", Click: func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }},
+		&mygo.MenuItem{Label: "Ouvrir " + dataName(isDev), Click: func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }},
 		&mygo.MenuItem{Label: "Lancer à la connexion", ToolTip: "En arrière-plan, sans ouvrir la fenêtre", Type: mygo.MenuItemCheckbox, Checked: atLogin,
 			Click: func(*mygo.MenuItem, *mygo.Window) { setOpenAtLogin(!mygo.App.OpenAtLogin()) }},
 		mygo.Separator(),
-		&mygo.MenuItem{Label: "Quitter TubeShelf", Accelerator: "Cmd+Q", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
+		&mygo.MenuItem{Label: "Quitter " + dataName(isDev), Accelerator: "Cmd+Q", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 	)
 }
 

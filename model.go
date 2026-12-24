@@ -124,15 +124,6 @@ func defaultLibrary() *Library {
 	return &Library{Spaces: []*Space{sp}, Active: sp.ID}
 }
 
-// libraryPath is where the library is saved.
-func libraryPath() string {
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		dir = os.TempDir()
-	}
-	return filepath.Join(dir, "TubeShelf", "library.json")
-}
-
 func loadLibrary(path string) *Library {
 	data, err := os.ReadFile(path)
 	if err != nil {

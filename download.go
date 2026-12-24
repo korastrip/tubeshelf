@@ -143,7 +143,7 @@ func ytplCommand(it Item, videoIDs []string) (*exec.Cmd, error) {
 // ytplLog is where ytpl's output goes, to see why a download failed.
 func ytplLog() (*os.File, string) {
 	home, _ := os.UserHomeDir()
-	p := filepath.Join(home, "Library", "Logs", "TubeShelf", "ytpl.log")
+	p := filepath.Join(home, "Library", "Logs", dataName(isDev), "ytpl.log")
 	_ = os.MkdirAll(filepath.Dir(p), 0o755)
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
@@ -295,7 +295,7 @@ func (a *app) downloadVideo(itemID, videoID string) {
 			if err != nil || !ok {
 				msg := lastError(out)
 				if msg == "" {
-					msg = "voir ~/Library/Logs/TubeShelf/ytpl.log"
+					msg = "voir ~/Library/Logs/" + dataName(isDev) + "/ytpl.log"
 				}
 				a.notify("alert", "Téléchargement raté : "+msg, "YouTube", func() { a.openYouTube(itemID, videoID) })
 				return

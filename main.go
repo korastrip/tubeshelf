@@ -17,6 +17,10 @@ func main() {
 		}
 		return
 	}
+	if isDev {
+		// The windows' places and the logs go by the app's name.
+		mygo.App.SetName(devAppName)
+	}
 	path := libraryPath()
 	a := newApp(path)
 	a.remind = newReminders(path)
@@ -55,7 +59,7 @@ func (a *app) openWindow() {
 	}
 	a.freshen()
 	a.win = mygo.NewWindow(mygo.WindowOptions{
-		Title:         "TubeShelf",
+		Title:         dataName(isDev),
 		Width:         1320,
 		Height:        860,
 		MinWidth:      760,

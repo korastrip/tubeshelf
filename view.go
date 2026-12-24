@@ -96,6 +96,9 @@ func (a *app) mainView() {
 		ui.Button("").Label("Ajouter des playlists").Tooltip("Ajouter  ⌘N").Style(plainBtn).OnClick(a.openAdd).Children(func() {
 			ui.Icon(icon("plus")).Style(iconMd)
 		})
+		if isDev {
+			ui.Text("Dev").Style(pill, s.NoShrink(true)).Tooltip("Version de développement : ses données sont à part")
+		}
 		ui.Spacer()
 		ui.Show(func() bool { return a.searching.Get() || a.query.Get() != "" }, func() {
 			// A capsule of glass, as the other buttons: the icon, the text,

@@ -31,7 +31,7 @@ func TestTrayItems(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "library.json")
 	a := newApp(path)
-	rest := []string{"Ouvrir TubeShelf", "Lancer à la connexion", "Quitter TubeShelf"}
+	rest := []string{"Ouvrir TubeShelf Dev", "Lancer à la connexion", "Quitter TubeShelf Dev"}
 	if got, want := trayLabels(a.trayItems(false)), append([]string{"À suivre", "Rien à suivre pour l'instant"}, rest...); !slices.Equal(got, want) {
 		t.Errorf("empty: %q, want %q", got, want)
 	}
