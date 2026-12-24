@@ -86,7 +86,7 @@ func (a *app) downloadAhead() {
 	a.aheadTried[v.ID] = true
 	fail := func(why string) {
 		a.aheadFails.Update(func(l []aheadFail) []aheadFail { return append(slices.Clone(l), aheadFail{v.ID, v.Title, why}) })
-		a.notify("alert", "Téléchargement d'avance raté : "+why, "Réglages", a.openSettings)
+		a.notify("alert", "Téléchargement d'avance raté : "+why, "Réglages", func() { a.openSettingsAt(tabAhead) })
 	}
 	cmd, err := ytplCommand(v.Item, []string{v.ID})
 	if err == nil {

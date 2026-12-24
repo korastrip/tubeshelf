@@ -100,6 +100,7 @@ type app struct {
 	// The Statistiques and Wrapped windows, while open.
 	statsWin, wrappedWin *mygo.Window
 	settingsWin          *mygo.Window
+	settingsTab          *ui.Signal[int]
 	period               *ui.Signal[string] // the Statistiques window's
 	win                  *mygo.Window       // the app's window, which closes and opens again
 
@@ -163,6 +164,7 @@ func newApp(path string) *app {
 		renaming:      ui.NewSignal(""),
 		renameText:    ui.NewSignal(""),
 		help:          ui.NewSignal(false),
+		settingsTab:   ui.NewSignal(tabGeneral),
 		preview:       ui.NewSignal(""),
 		pal:           command.NewState(),
 		movePal:       command.NewState(),

@@ -115,6 +115,10 @@ func TestSettingsView(t *testing.T) {
 		t.Errorf("login %t, dock hidden %t, saved %+v", *login, *dockHidden, saved())
 	}
 
+	click("Raccourci")
+	if tt.HasText("Lancer à la connexion") {
+		t.Error("the general settings stay in another tab")
+	}
 	// The shortcut: refused, taken, recorded, refused by macOS, cleared.
 	const field = "Raccourci pour lire la prochaine vidéo"
 	if !tt.HasText("Choisir un raccourci") {
@@ -154,6 +158,12 @@ func TestSettingsView(t *testing.T) {
 		t.Error("not listening again after Escape")
 	}
 	click(field)
+	click("Lecteur")
+	if len(keys) != 1 {
+		t.Error("not listening again after leaving the tab while recording")
+	}
+	click("Raccourci")
+	click(field)
 	tt.Key(0, ui.KeyF5)
 	tt.Advance(0)
 	if len(keys) != 0 || a.shortcutBadge() != "" || !strings.Contains(a.shortcutErr.Peek(), "refusé") || !tt.HasText(a.shortcutErr.Peek()) {
@@ -166,6 +176,8 @@ func TestSettingsView(t *testing.T) {
 		t.Errorf("cleared: %+v, %q", saved(), a.shortcutErr.Peek())
 	}
 
+	click("Lecteur")
+	shot(t, tt, "settings-player")
 	click("Nouvelle fenêtre")
 	if st := saved(); !st.PlayerWindow || st.TrashFinished {
 		t.Errorf("player: %+v", st)
@@ -176,6 +188,7 @@ func TestSettingsView(t *testing.T) {
 		t.Errorf("player: %+v", st)
 	}
 
+	click("Téléchargements")
 	click("Télécharger d'avance")
 	click("2")
 	if st := saved(); !st.Ahead || st.AheadCount != 2 || !tt.HasText("1 sur 2 déjà sur le Mac") {
@@ -186,6 +199,10 @@ func TestSettingsView(t *testing.T) {
 	if !tt.HasText("Raté : Deux (réseau)") {
 		t.Errorf("no failure: %q", tt.Texts())
 	}
+	shot(t, tt, "settings-ahead")
+	click("Général")
+	shot(t, tt, "settings-general")
+	click("Téléchargements")
 	click("Réessayer")
 	if len(a.aheadFails.Peek()) > 0 {
 		t.Error("the failure stays")

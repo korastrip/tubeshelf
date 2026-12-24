@@ -13,6 +13,7 @@ var iconPaths = map[string]string{
 	"sort":       `<path d="m7 4-3 3M7 4l3 3M7 4v16M17 20l-3-3M17 20l3-3M17 20V4"/>`,
 	"search":     `<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>`,
 	"more":       `<circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01"/>`,
+	"sliders":    `<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/>`,
 	"keyboard":   `<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>`,
 	"docs":       `<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 7h6M9 11h6M9 15h4"/>`,
 	"all":        `<rect x="3" y="4" width="18" height="14" rx="3"/><path d="m10 8.5 5 2.5-5 2.5z"/><path d="M7 21h10"/>`,

@@ -34,7 +34,7 @@ func (a *app) openSettings() {
 		Height:               settingsH,
 		MinWidth:             540,
 		MinHeight:            360,
-		StateKey:             "settings",
+		StateKey:             "settings-tabs",
 		TitleBarStyle:        mygo.TitleBarHiddenInset,
 		TrafficLightPosition: trafficLights,
 		Transparent:          true,
@@ -43,7 +43,26 @@ func (a *app) openSettings() {
 	})
 }
 
-const settingsH = 890
+const settingsH = 460
+
+// The tabs of the Réglages window, in order.
+const (
+	tabGeneral = iota
+	tabShortcut
+	tabPlayer
+	tabAhead
+)
+
+var settingsTabs = []struct{ name, icon string }{
+	{"Général", "sliders"}, {"Raccourci", "keyboard"}, {"Lecteur", "play"}, {"Téléchargements", "download"},
+}
+
+// openSettingsAt opens the Réglages window on one of its tabs.
+func (a *app) openSettingsAt(tab int) {
+	a.settingsTab.Set(tab)
+	a.openSettings()
+	a.wake()
+}
 
 func (a *app) settingsView() {
 	c := ui.Current()
@@ -58,20 +77,46 @@ func (a *app) settingsView() {
 				ui.Text("Dev").Style(pill, s.NoShrink(true))
 			}
 		})
-		ui.ScrollView().Style(s.Grow(1), s.MinHeight(0), s.Padding(12, pageInset, 28, pageInset)).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
-				note(a.settingsErr.Get, true)
-				a.generalSettings(c)
-				a.shortcutSettings()
-				a.playerSettings()
-				a.aheadSettings()
+		settingsTabBar(a.settingsTab)
+		// Each tab starts at its top.
+		ui.DynamicOn(a.settingsTab.Get, func(tab int) {
+			ui.ScrollView().Role(ui.RoleTabPanel).Label(settingsTabs[tab].name).Style(s.Grow(1), s.MinHeight(0), s.Padding(16, pageInset, 28, pageInset)).Children(func() {
+				ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
+					note(a.settingsErr.Get, true)
+					switch tab {
+					case tabGeneral:
+						a.generalSettings(c)
+					case tabShortcut:
+						a.shortcutSettings()
+					case tabPlayer:
+						a.playerSettings()
+					case tabAhead:
+						a.aheadSettings()
+					}
+				})
 			})
 		})
 	})
 }
 
+// settingsTabBar is the tabs, an icon over a name, as in the Mac's own
+// settings windows.
+func settingsTabBar(tab *ui.Signal[int]) {
+	tabs := ui.TabsBase(tab)
+	tabs.List.Label("Réglages").Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.Justify(s.Center), s.Gap(6), s.Padding(4, pageInset, 0, pageInset), s.NoShrink(true)).Children(func() {
+		for _, t := range settingsTabs {
+			tabs.Tab().Label(t.name).Style(s.Direction(s.Vertical), s.Align(s.Center), s.Justify(s.Center), s.Gap(5), s.Height(54), s.MinWidth(88), s.Padding(0, 12),
+				s.Radius(12), s.Cursor(s.CursorPointer), s.TextColor(textMuted), s.Hover(s.Background(hoverBg)),
+				s.Checked(s.Background(chosenBg), s.TextColor(ink))).Children(func() {
+				ui.Icon(icon(t.icon)).Style(iconMd)
+				ui.Text(t.name).Style(s.FontSize(12), s.FontWeight(s.Medium), s.NoWrap(true))
+			})
+		}
+	})
+}
+
 func (a *app) generalSettings(c *ui.Context) {
-	settingsCard("Général", func() {
+	settingsCard(func() {
 		// The system keeps this one, and its own settings change it too:
 		// it is read again as the window comes back to the front.
 		login := ui.NewSignal(openAtLogin())
@@ -104,7 +149,7 @@ func (a *app) generalSettings(c *ui.Context) {
 }
 
 func (a *app) shortcutSettings() {
-	settingsCard("Raccourci clavier", func() {
+	settingsCard(func() {
 		place := ui.KeyUnknown
 		value := ui.NewSignal(a.settings.Peek().shortcutShown())
 		ui.Watch(value.Get, func(k, _ ui.KeyShortcut) {
@@ -145,7 +190,7 @@ func (a *app) shortcutSettings() {
 }
 
 func (a *app) playerSettings() {
-	settingsCard("Lecteur", func() {
+	settingsCard(func() {
 		where := 0
 		if a.settings.Peek().PlayerWindow {
 			where = 1
@@ -175,7 +220,7 @@ func (a *app) playerSettings() {
 }
 
 func (a *app) aheadSettings() {
-	settingsCard("Téléchargements", func() {
+	settingsCard(func() {
 		on := func() bool { return a.settings.Get().Ahead }
 		ahead := ui.NewSignal(a.settings.Peek().Ahead)
 		ui.Watch(ahead.Get, func(v, _ bool) {
@@ -258,11 +303,8 @@ func (a *app) aheadStatus() string {
 
 // ── Its parts ───────────────────────────────────────────────────────────
 
-func settingsCard(title string, body func()) {
-	ui.Column().Style(statCard, s.Gap(16)).Children(func() {
-		ui.Text(title).Style(statTitle)
-		body()
-	})
+func settingsCard(body func()) {
+	ui.Column().Style(statCard, s.Gap(16)).Children(body)
 }
 
 // settingRow is a setting: its name, what it does, and its control.
