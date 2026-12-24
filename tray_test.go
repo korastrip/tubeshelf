@@ -32,8 +32,8 @@ func TestTrayItems(t *testing.T) {
 
 	path := filepath.Join(t.TempDir(), "library.json")
 	a := newApp(path)
-	rest := []string{"Ouvrir TubeShelf Dev", "Lancer à la connexion", "Quitter TubeShelf Dev"}
-	if got, want := trayLabels(a.trayItems(false)), append([]string{"À suivre", "Rien à suivre pour l'instant"}, rest...); !slices.Equal(got, want) {
+	rest := []string{"Ouvrir TubeShelf Dev", "Réglages…", "Quitter TubeShelf Dev"}
+	if got, want := trayLabels(a.trayItems()), append([]string{"À suivre", "Rien à suivre pour l'instant"}, rest...); !slices.Equal(got, want) {
 		t.Errorf("empty: %q, want %q", got, want)
 	}
 
@@ -51,7 +51,7 @@ func TestTrayItems(t *testing.T) {
 	if err := lib.save(path); err != nil {
 		t.Fatal(err)
 	}
-	items := a.trayItems(true)
+	items := a.trayItems()
 	want := append([]string{"Lire la prochaine vidéo", "À suivre", strings.Repeat("é", menuTitleMax-1) + "…", "D", "C", "B"}, rest...)
 	if got := trayLabels(items); !slices.Equal(got, want) {
 		t.Fatalf("items: %q, want %q", got, want)
@@ -59,12 +59,12 @@ func TestTrayItems(t *testing.T) {
 	if got := items[4].Subtitle; got != "Playlist 3 · 1/2 · 9:52" {
 		t.Errorf("subtitle %q", got)
 	}
-	if i := slices.IndexFunc(items, func(it *mygo.MenuItem) bool { return it.Type == mygo.MenuItemCheckbox }); !items[i].Checked {
-		t.Error("starting at login is not checked")
+	if items[0].Badge != "" {
+		t.Errorf("a shortcut shows without one: %q", items[0].Badge)
 	}
 
 	a.local.Set(map[string]localVideo{"i2b": {ID: "i2b", Path: "/m/C.mp4"}})
-	if got := a.trayItems(false)[5].Subtitle; got != "Playlist 2 · 1/2 · 9:52 · Sur le Mac" {
+	if got := a.trayItems()[5].Subtitle; got != "Playlist 2 · 1/2 · 9:52 · Sur le Mac" {
 		t.Errorf("subtitle of a downloaded video %q", got)
 	}
 
@@ -88,7 +88,7 @@ func TestTrayItems(t *testing.T) {
 	// Checked, its place goes to the next one, and the file has it.
 	click(items, "D", "Marquer comme vue")
 	want = append([]string{"Lire la prochaine vidéo", "À suivre", strings.Repeat("é", menuTitleMax-1) + "…", "C", "B", "A"}, rest...)
-	if got := trayLabels(a.trayItems(false)); !slices.Equal(got, want) {
+	if got := trayLabels(a.trayItems()); !slices.Equal(got, want) {
 		t.Errorf("after a check: %q, want %q", got, want)
 	}
 	if !loadLibrary(path).Spaces[0].checked("i3", "i3b") {

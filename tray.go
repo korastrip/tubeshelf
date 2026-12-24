@@ -40,12 +40,12 @@ const trayTick = time.Second
 
 // addTray puts the app's icon in the menu bar, and keeps its menu up to
 // date. The menu stays installed rather than made at each click: AppKit
-// tells what was chosen once it closed.
-func (a *app) addTray() {
+// tells what was chosen once it closed. It tells whether the icon is there.
+func (a *app) addTray() bool {
 	var img bytes.Buffer
 	if err := png.Encode(&img, trayIcon.Image(36, 36, color.Black)); err != nil {
 		log.Println("tray:", err)
-		return
+		return false
 	}
 	opts := mygo.TrayOptions{ID: "main", Icon: img.Bytes(), IconIsTemplate: true, ToolTip: dataName(isDev)}
 	if isDev {
@@ -54,17 +54,17 @@ func (a *app) addTray() {
 	tray, err := mygo.NewTray(opts)
 	if err != nil {
 		log.Println("tray:", err)
-		return
+		return false
 	}
 	labelTray(opts.ToolTip)
 	// The menu before is kept: it may still be open as it is replaced.
 	var menu, before *mygo.Menu
 	shown := ""
 	update := func() {
-		items := a.trayItems(mygo.App.OpenAtLogin())
+		items := a.trayItems()
 		key := ""
 		for _, it := range items {
-			key += fmt.Sprintf("%s\x00%s\x00%s\x00%t\n", it.ID, it.Label, it.Subtitle, it.Checked)
+			key += fmt.Sprintf("%s\x00%s\x00%s\x00%s\n", it.ID, it.Label, it.Subtitle, it.Badge)
 		}
 		if key == shown {
 			return
@@ -81,17 +81,18 @@ func (a *app) addTray() {
 			runtime.KeepAlive(before)
 		}
 	}()
+	return true
 }
 
 // trayItems are the items of the menu bar icon's menu. An item with a
 // submenu takes no click of its own on macOS: the first item plays the
 // next video at once, and each video's submenu starts with Lire.
-func (a *app) trayItems(atLogin bool) []*mygo.MenuItem {
+func (a *app) trayItems() []*mygo.MenuItem {
 	a.freshen()
 	next := a.sp().upNext(homeCount)
 	var items []*mygo.MenuItem
 	if len(next) > 0 {
-		items = append(items, &mygo.MenuItem{Label: "Lire la prochaine vidéo", ToolTip: next[0].Title, Click: func(*mygo.MenuItem, *mygo.Window) { a.playNext() }},
+		items = append(items, &mygo.MenuItem{Label: "Lire la prochaine vidéo", Badge: a.shortcutBadge(), ToolTip: next[0].Title, Click: func(*mygo.MenuItem, *mygo.Window) { a.playNext() }},
 			mygo.Separator())
 	}
 	items = append(items, &mygo.MenuItem{Label: "À suivre", Disabled: true})
@@ -118,11 +119,18 @@ func (a *app) trayItems(atLogin bool) []*mygo.MenuItem {
 	return append(items,
 		mygo.Separator(),
 		&mygo.MenuItem{Label: "Ouvrir " + dataName(isDev), Click: func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }},
-		&mygo.MenuItem{Label: "Lancer à la connexion", ToolTip: "En arrière-plan, sans ouvrir la fenêtre", Type: mygo.MenuItemCheckbox, Checked: atLogin,
-			Click: func(*mygo.MenuItem, *mygo.Window) { setOpenAtLogin(!mygo.App.OpenAtLogin()) }},
+		a.settingsItem(),
 		mygo.Separator(),
 		&mygo.MenuItem{Label: "Quitter " + dataName(isDev), Accelerator: "Cmd+Q", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 	)
+}
+
+// shortcutBadge is the global shortcut, while it works.
+func (a *app) shortcutBadge() string {
+	if a.listening == "" {
+		return ""
+	}
+	return a.settings.Peek().shortcutShown().String()
 }
 
 // playsHere tells whether what comes next plays in the app's player: a
@@ -159,6 +167,7 @@ func (a *app) markNext(x nextUp) {
 	a.sync()
 	if sp := a.sp(); sp.item(x.Item.ID) != nil && !sp.checked(x.Item.ID, x.Key) {
 		a.toggleWatched(x.Item.ID, x.Key)
+		a.wake()
 	}
 }
 
@@ -176,12 +185,6 @@ func (a *app) showItem(id string) {
 	a.goTo(nav)
 	a.selected.Set(id)
 	a.preview.Set(id)
-}
-
-func setOpenAtLogin(open bool) {
-	if err := mygo.App.SetOpenAtLogin(open); err != nil {
-		go mygo.Dialog.Error("Impossible de changer le lancement à la connexion", err.Error())
-	}
 }
 
 // cutTitle shortens a title to what the menu shows.

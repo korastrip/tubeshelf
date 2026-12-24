@@ -254,28 +254,36 @@ func (a *app) downloadVideo(itemID, videoID string) {
 		a.openYouTube(itemID, videoID)
 		return
 	}
-	a.pendingTitles[videoID] = title
-	a.downloading.Add(videoID)
-	c := a.c
+	err = a.runYtpl(cmd, videoID, title, func(path, why string) {
+		if why != "" {
+			a.notify("alert", "Téléchargement raté : "+why, "YouTube", func() { a.openYouTube(itemID, videoID) })
+			return
+		}
+		a.notify("check", "Vidéo téléchargée", "Lire", func() { a.playLocal(videoID, path) })
+	})
+	if err != nil {
+		a.notify("alert", "Impossible de télécharger : "+err.Error(), "", nil)
+	}
+}
+
+// runYtpl runs ytpl for a video, and done on the main thread as it ends,
+// with where the video is, or why it is not there.
+func (a *app) runYtpl(cmd *exec.Cmd, videoID, title string, done func(path, why string)) error {
 	// ytpl writes to a file of its own, never to a pipe to the app, and runs
 	// in its own session: quitting the app does not stop the download.
 	outFile, err := os.CreateTemp("", "tubeshelf-ytpl-*.log")
 	if err != nil {
-		a.downloading.Delete(videoID)
-		delete(a.pendingTitles, videoID)
-		a.notify("alert", "Impossible de télécharger : "+err.Error(), "", nil)
-		return
+		return err
 	}
 	cmd.Stdout, cmd.Stderr = outFile, outFile
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
 		outFile.Close()
 		os.Remove(outFile.Name())
-		a.downloading.Delete(videoID)
-		delete(a.pendingTitles, videoID)
-		a.notify("alert", "Impossible de lancer ytpl : "+err.Error(), "", nil)
-		return
+		return err
 	}
+	a.pendingTitles[videoID] = title
+	a.downloading.Add(videoID)
 	go func() {
 		err := cmd.Wait()
 		outFile.Close()
@@ -286,23 +294,24 @@ func (a *app) downloadVideo(itemID, videoID string) {
 			log.Write(out)
 			log.Close()
 		}
-		c.Post(func() {
+		a.post(func() {
 			a.downloading.Delete(videoID)
 			delete(a.pendingTitles, videoID)
 			a.refreshLocal(true)
 			a.refreshActive()
 			path, ok := a.peekLocal(videoID)
-			if err != nil || !ok {
-				msg := lastError(out)
-				if msg == "" {
-					msg = "voir ~/Library/Logs/" + dataName(isDev) + "/ytpl.log"
-				}
-				a.notify("alert", "Téléchargement raté : "+msg, "YouTube", func() { a.openYouTube(itemID, videoID) })
+			if err == nil && ok {
+				done(path, "")
 				return
 			}
-			a.notify("check", "Vidéo téléchargée", "Lire", func() { a.playLocal(videoID, path) })
+			why := lastError(out)
+			if why == "" {
+				why = "voir ~/Library/Logs/" + dataName(isDev) + "/ytpl.log"
+			}
+			done("", why)
 		})
 	}()
+	return nil
 }
 
 // downloadButton plays a video from the Mac, or downloads it, and spins

@@ -99,6 +99,7 @@ type app struct {
 
 	// The Statistiques and Wrapped windows, while open.
 	statsWin, wrappedWin *mygo.Window
+	settingsWin          *mygo.Window
 	period               *ui.Signal[string] // the Statistiques window's
 	win                  *mygo.Window       // the app's window, which closes and opens again
 
@@ -109,6 +110,16 @@ type app struct {
 	remindPace *ui.Signal[int]
 	remindAt   *ui.Signal[time.Time]
 	remind     *reminders // nil in tests
+
+	// The Réglages window's: what it could not do, the shortcut the system
+	// listens to, the videos tried ahead and those that failed.
+	settings    *ui.Signal[settings]
+	settingsErr *ui.Signal[string]
+	shortcutErr *ui.Signal[string]
+	listening   string
+	aheadTried  map[string]bool
+	aheadFails  *ui.Signal[[]aheadFail]
+	noTray      bool // the menu bar has no icon of the app
 }
 
 func newApp(path string) *app {
@@ -149,7 +160,12 @@ func newApp(path string) *app {
 		reminding:     ui.NewSignal(""),
 		remindPace:    ui.NewSignal(0),
 		remindAt:      ui.NewSignal(time.Time{}),
+		settingsErr:   ui.NewSignal(""),
+		shortcutErr:   ui.NewSignal(""),
+		aheadTried:    map[string]bool{},
+		aheadFails:    ui.NewSignalFunc[[]aheadFail](nil, slices.Equal),
 	}
+	a.settings = ui.NewSignal(loadSettings(a.settingsPath()))
 	a.typing = ui.NewSignal(false)
 	a.toasts = ui.NewSignalFunc[[]toast](nil, nil)
 	a.shownMemo = ui.NewMemoFunc(a.shown, slices.Equal)

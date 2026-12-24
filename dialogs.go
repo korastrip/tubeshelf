@@ -324,6 +324,7 @@ var shortcutList = []struct{ section, keys, what string }{
 	{"Général", "⌘\\", "Afficher / masquer la barre latérale"},
 	{"Général", "⌘[  /  ⌘]", "Précédent / Suivant"},
 	{"Général", "⌥⌘1  ⌥⌘2  ⌥⌘3", "Cartes, grille, liste"},
+	{"Général", "⌘,", "Réglages"},
 	{"Général", "⌘/", "Cette aide"},
 	{"Playlists", "← → ↑ ↓", "Se déplacer"},
 	{"Playlists", "⇧ + flèches, ⌘clic, ⌘A", "Sélection multiple"},
@@ -381,6 +382,7 @@ func (a *app) palettes() {
 		act("folder", "Nouveau dossier", "créer", ui.Cmd|ui.Shift, ui.KeyN)
 		act("space", "Nouveau space", "créer espace", ui.Cmd|ui.Alt, ui.KeyN)
 		act("tag", "Nouveau tag", "créer étiquette", 0, ui.KeyUnknown)
+		act("settings", "Réglages", "préférences options raccourci dock télécharger", ui.Cmd, ui.KeyComma)
 		act("help", "Raccourcis clavier", "aide clavier", ui.Cmd, ui.KeySlash)
 		act("cards", "Afficher en cartes", "vue", ui.Cmd|ui.Alt, ui.Key1)
 		act("grid", "Afficher en grille", "vue", ui.Cmd|ui.Alt, ui.Key2)
@@ -427,6 +429,8 @@ func (a *app) palettes() {
 				a.newSpace()
 			case "tag":
 				a.startNewTag()
+			case "settings":
+				a.openSettings()
 			case "help":
 				a.help.Set(true)
 			case "cards":

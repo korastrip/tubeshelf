@@ -433,6 +433,9 @@ func (a *app) trashLocal(ids []string) {
 	if len(ids) == 0 {
 		return
 	}
+	for _, id := range ids {
+		a.aheadTried[id] = true // downloading ahead does not bring it back
+	}
 	done := func(videos []trashedVideo, err error) {
 		a.refreshLocal(true)
 		if len(videos) == 0 {

@@ -34,14 +34,28 @@ func main() {
 	// come: the Dock icon and the menu bar's open the window again, ⌘Q
 	// quits.
 	mygo.App.OnWindowAllClosed(func() {})
-	mygo.App.OnActivate(func(bool) { a.openWindow() })
+	mygo.App.OnActivate(func(bool) {
+		if a.settings.Peek().HideDock {
+			a.showWindow() // no Dock icon brought it to the front
+			return
+		}
+		a.openWindow()
+	})
+	mygo.App.SetMenu(a.appMenu())
+	if a.settings.Peek().HideDock {
+		mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
+	}
 	mygo.App.WhenReady(func() {
-		a.addTray()
+		if a.noTray = !a.addTray(); a.noTray && a.settings.Peek().HideDock {
+			setDockHidden(false)
+		}
+		a.listenShortcut()
+		go a.runAhead()
 		if inBackground() {
 			// macOS brings an app it starts to the front: it goes back.
 			mygo.App.Hide()
-		} else {
-			a.openWindow()
+		} else if a.openWindow(); a.settings.Peek().HideDock {
+			mygo.App.Focus() // macOS leaves an app without a Dock icon behind
 		}
 		if mygo.NotificationsSupported() {
 			go a.remind.run()
