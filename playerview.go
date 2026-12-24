@@ -229,6 +229,15 @@ func (a *app) playerEnd(p *player) {
 				ui.Button("Rejouer").Style(softCapsule).OnClick(p.replay)
 				ui.Button("Fermer").Style(softCapsule).OnClick(func() { a.closePlayer() })
 			})
+			note(func() string {
+				switch {
+				case !a.settings.Get().TrashFinished:
+					return ""
+				case p.finished.Get():
+					return "Cette vidéo ira dans la Corbeille quand tu la quitteras. La rejouer la garde."
+				}
+				return "Cette vidéo reste sur le Mac : sa fin n'a pas été lue."
+			}, false)
 		})
 	})
 }
@@ -272,9 +281,13 @@ func (a *app) playerBar(p *player) {
 				return "Couper le son"
 			}).OnClick(func() { muted.Set(!muted.Peek()) })
 			ui.Slider(a.prefs.volume, 0, 1).Label("Volume").Style(s.Width(90))
-			ui.Watch(a.prefs.volume.Get, func(_, _ float64) {
-				muted.Set(false)
-				a.applyVolume(p)
+			was := a.prefs.volume.Peek()
+			ui.Watch(a.prefs.volume.Get, func(v, _ float64) {
+				if v != was {
+					was = v
+					muted.Set(false)
+					a.applyVolume(p)
+				}
 			})
 			ui.Watch(muted.Get, func(_, _ bool) { a.applyVolume(p) })
 		})

@@ -127,6 +127,7 @@ type app struct {
 	prefs      playerPrefs
 	playerFull bool
 	playerWin  *mygo.Window // while the video has a window of its own
+	quitting   bool
 	// frontPlayer brings the player's window to the front, opening it with
 	// the app in the menu bar alone. Tests replace it.
 	frontPlayer func()

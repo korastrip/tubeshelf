@@ -166,6 +166,16 @@ func TestSettingsView(t *testing.T) {
 		t.Errorf("cleared: %+v, %q", saved(), a.shortcutErr.Peek())
 	}
 
+	click("Nouvelle fenêtre")
+	if st := saved(); !st.PlayerWindow || st.TrashFinished {
+		t.Errorf("player: %+v", st)
+	}
+	click("Supprimer la vidéo une fois terminée")
+	click("Intégré")
+	if st := saved(); st.PlayerWindow || !st.TrashFinished {
+		t.Errorf("player: %+v", st)
+	}
+
 	click("Télécharger d'avance")
 	click("2")
 	if st := saved(); !st.Ahead || st.AheadCount != 2 || !tt.HasText("1 sur 2 déjà sur le Mac") {

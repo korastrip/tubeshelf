@@ -32,6 +32,8 @@ type settings struct {
 	// PlayerWindow plays the videos of the Mac in a window of their own
 	// rather than over the app's.
 	PlayerWindow bool `json:"playerWindow,omitempty"`
+	// TrashFinished puts a video played to its end in the Trash.
+	TrashFinished bool `json:"trashFinished,omitempty"`
 }
 
 func (a *app) settingsPath() string { return filepath.Join(filepath.Dir(a.path), "settings.json") }

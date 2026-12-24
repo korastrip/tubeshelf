@@ -436,11 +436,17 @@ func (a *app) trashLocal(ids []string) {
 	for _, id := range ids {
 		a.aheadTried[id] = true // downloading ahead does not bring it back
 	}
+	a.trash(len(ids), func() ([]trashedVideo, error) { return trashVideos(ids) })
+}
+
+// trash runs move, which puts n videos in the Trash, away from the main
+// thread, and tells what came of it.
+func (a *app) trash(n int, move func() ([]trashedVideo, error)) {
 	done := func(videos []trashedVideo, err error) {
 		a.refreshLocal(true)
 		if len(videos) == 0 {
 			if err != nil {
-				a.notify("alert", "Impossible de supprimer : "+err.Error(), "", nil)
+				a.warn("Impossible de supprimer : " + err.Error())
 			}
 			return
 		}
@@ -454,18 +460,17 @@ func (a *app) trashLocal(ids []string) {
 		}
 		msg += " · " + sizeText(size)
 		if err != nil {
-			msg += " (" + itoa(len(ids)-len(videos)) + " restée(s) : " + err.Error() + ")"
+			msg += " (" + itoa(n-len(videos)) + " restée(s) : " + err.Error() + ")"
 		}
 		a.notify("trash", msg, "Annuler", func() { a.restoreLocal(videos) })
 	}
-	c := a.c
-	if c == nil {
-		done(trashVideos(ids))
+	if a.c == nil && a.playerWin == nil { // a test without a view
+		done(move())
 		return
 	}
 	go func() {
-		videos, err := trashVideos(ids)
-		c.Post(func() { done(videos, err) })
+		videos, err := move()
+		a.post(func() { done(videos, err) })
 	}()
 }
 

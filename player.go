@@ -81,6 +81,8 @@ type player struct {
 	sub                 *ui.Signal[int]
 	seekTo              float64 // where a seek under way goes, -1 for none
 	seekUntil           time.Time
+	watch               endWatch
+	finished            *ui.Signal[bool] // played into its end, and not taken back since
 	stop                chan struct{}
 }
 
@@ -122,7 +124,8 @@ func (a *app) playLocal(itemID, videoID, path string) {
 		pos:   ui.NewSignal(0.0), dur: ui.NewSignal(0.0), at: ui.NewSignal(0.0),
 		playing: ui.NewSignal(true), ended: ui.NewSignal(false), fast: ui.NewSignal(false),
 		subs: ui.NewSignalFunc[[]string](nil, slices.Equal), sub: ui.NewSignal(-1),
-		seekTo: -1, stop: make(chan struct{})}
+		finished: ui.NewSignal(false),
+		seekTo:   -1, stop: make(chan struct{})}
 	eng.SetRate(a.prefs.rate.Peek())
 	a.applyVolume(p)
 	if old := a.player.Peek(); old != nil && old.own == p.own {
@@ -271,6 +274,7 @@ func (a *app) tickPlayer(p *player, st videoState, now time.Time) {
 	if p.seekTo >= 0 {
 		return // the engine still tells of where it was
 	}
+	p.watch.tick(st.Pos, now)
 	p.show(st.Pos)
 	p.playing.Set(st.Playing)
 	if now.Sub(p.kept) >= keepEvery {
@@ -283,7 +287,11 @@ func (a *app) tickPlayer(p *player, st videoState, now time.Time) {
 		a.markWatched(p.space, p.item, p.id)
 		a.wake()
 	}
-	p.ended.Set(ended)
+	if ended != p.ended.Peek() {
+		// Anything that takes it back from its end keeps the file.
+		p.finished.Set(ended && p.watch.played(st.Dur))
+		p.ended.Set(ended)
+	}
 }
 
 func (p *player) show(pos float64) {
@@ -301,10 +309,12 @@ func (p *player) seek(to float64) {
 				return
 			}
 			p.ended.Set(false)
+			p.finished.Set(false)
 			defer p.play()
 		}
 	}
 	p.seekTo, p.seekUntil = to, time.Now().Add(2*time.Second)
+	p.watch.jump()
 	p.show(to)
 	p.eng.Seek(to)
 }
@@ -435,6 +445,9 @@ func (a *app) leavePlayer(p *player) {
 	p.eng.Close()
 	if p.ready && !st.Failed {
 		a.keepPosition(p.id, st.Pos, st.Dur)
+	}
+	if p.finished.Peek() && !st.Failed && a.settings.Peek().TrashFinished && !a.quitting {
+		a.trashPlayed(p)
 	}
 }
 

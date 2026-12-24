@@ -4,6 +4,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/plugins/glass"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -47,6 +48,18 @@ func (a *app) notify(iconName, text, label string, action func()) {
 	})
 	a.c.After(toastLife, func() { a.dismiss(t.ID) })
 }
+
+// warn shows what went wrong: in a toast, or a dialog without the window.
+func (a *app) warn(text string) {
+	if a.windowOpen() {
+		a.notify("alert", text, "", nil)
+		return
+	}
+	showError(text)
+}
+
+// Tests replace it, which needs the app to run.
+var showError = func(text string) { go mygo.Dialog.Error(appName, text) }
 
 func (a *app) dismiss(id int) {
 	a.toasts.Update(func(l []toast) []toast {

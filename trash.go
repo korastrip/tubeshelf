@@ -11,7 +11,8 @@ import (
 )
 
 // A video deleted from the Téléchargées page goes to the Trash, with its
-// subtitles, and leaves ytpl's index; the toast's Annuler puts it back.
+// subtitles, and leaves ytpl's index; the toast's Annuler puts it back. So
+// does a video finished, when the settings ask for it (playend.go).
 
 // videoFiles are a video's file and the subtitles ytpl kept beside it
 // ("name.fr.srt").
@@ -127,6 +128,12 @@ func trashPath(trash, name string) string {
 // trashVideos puts videos in the Trash and takes them out of the index. A
 // video whose files do not all move stays as it was; the others go.
 func trashVideos(ids []string) ([]trashedVideo, error) {
+	return moveToTrash(ids, func(localVideo) error { return nil }, removeIfEmpty)
+}
+
+// moveToTrash is trashVideos for the videos that check lets go, under the
+// index's lock; left runs with the folder of each that went.
+func moveToTrash(ids []string, check func(localVideo) error, left func(dir string)) ([]trashedVideo, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, err
@@ -142,6 +149,12 @@ func trashVideos(ids []string) ([]trashedVideo, error) {
 			}
 			var v localVideo
 			if json.Unmarshal(raw, &v) != nil || v.Path == "" {
+				continue
+			}
+			if err := check(v); err != nil {
+				if firstErr == nil {
+					firstErr = err
+				}
 				continue
 			}
 			tv := trashedVideo{ID: id, Entry: raw}
@@ -173,7 +186,7 @@ func trashVideos(ids []string) ([]trashedVideo, error) {
 			}
 			delete(idx, id)
 			done = append(done, tv)
-			removeIfEmpty(filepath.Dir(v.Path))
+			left(filepath.Dir(v.Path))
 		}
 		return nil
 	})

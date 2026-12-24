@@ -43,7 +43,7 @@ func (a *app) openSettings() {
 	})
 }
 
-const settingsH = 830
+const settingsH = 890
 
 func (a *app) settingsView() {
 	c := ui.Current()
@@ -152,12 +152,24 @@ func (a *app) playerSettings() {
 		}
 		place := ui.NewSignal(where)
 		ui.Watch(place.Get, func(v, _ int) {
-			a.changeSettings(func(st *settings) { st.PlayerWindow = v == 1 })
+			if own := v == 1; own != a.settings.Peek().PlayerWindow {
+				a.changeSettings(func(st *settings) { st.PlayerWindow = own })
+			}
 		})
 		settingRow("Lire les vidéos du Mac", "Dans la fenêtre de TubeShelf, ou dans une fenêtre à part", func() {
 			ui.Box().Style(s.Width(240), s.NoShrink(true)).Children(func() {
 				ui.Segmented(place, "Intégré", "Nouvelle fenêtre").FillEqually().Label("Lire les vidéos du Mac")
 			})
+		})
+
+		trash := ui.NewSignal(a.settings.Peek().TrashFinished)
+		ui.Watch(trash.Get, func(on, _ bool) {
+			if on != a.settings.Peek().TrashFinished {
+				a.changeSettings(func(st *settings) { st.TrashFinished = on })
+			}
+		})
+		settingRow("Supprimer la vidéo une fois terminée", "Lue jusqu'au bout, elle va dans la Corbeille quand tu fermes le lecteur ou passes à une autre. Aller directement à la fin ne compte pas.", func() {
+			settingSwitch(trash, "Supprimer la vidéo une fois terminée")
 		})
 	})
 }
@@ -172,7 +184,7 @@ func (a *app) aheadSettings() {
 				a.changeSettings(func(st *settings) { st.Ahead = v })
 			}
 		})
-		settingRow("Télécharger d'avance", "Les prochaines vidéos YouTube à suivre, une à la fois. Rien n'est jamais supprimé.", func() {
+		settingRow("Télécharger d'avance", "Les prochaines vidéos YouTube à suivre, une à la fois. Cela ne supprime jamais rien.", func() {
 			settingSwitch(ahead, "Télécharger d'avance")
 		})
 

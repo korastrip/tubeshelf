@@ -41,6 +41,9 @@ func main() {
 		}
 		a.openWindow()
 	})
+	// Quitting closes the windows: a video finished then stays on the Mac.
+	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.quitting = true })
+	mygo.App.OnQuitCanceled(func() { a.quitting = false })
 	mygo.App.SetMenu(a.appMenu())
 	if a.settings.Peek().HideDock {
 		mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)

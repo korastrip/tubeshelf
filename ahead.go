@@ -13,7 +13,7 @@ import (
 
 // Downloading ahead: the next videos of the home page come to the Mac
 // before they are asked for, one at a time, with ytpl as any other. What
-// failed waits for the user to try again, and nothing is ever deleted.
+// failed waits for the user to try again. It never deletes anything.
 
 // aheadVideo is a video to come, in an item.
 type aheadVideo struct {
