@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"time"
 	"unicode"
 	"unsafe"
 
@@ -59,6 +60,9 @@ type avEngine struct {
 	player, item objc.ID
 	rate         float32
 	closed       bool
+	quiet        objc.ID // plays silence, for the sound output to stay on
+	quietOn      bool
+	linger       lingering
 }
 
 // nativeVideo is the view showing the video. There is one, which goes from
@@ -155,6 +159,12 @@ var openEngine = func(path string) (videoEngine, error) {
 		e.item = objcClass("AVPlayerItem").Send(objcSel("playerItemWithURL:"), url).Send(objcSel("retain"))
 		e.player = objcClass("AVPlayer").Send(objcSel("alloc")).Send(objcSel("initWithPlayerItem:"), e.item)
 		nativeStage.layer.Send(objcSel("setPlayer:"), e.player)
+		if class := objcClass("AVAudioPlayer"); class != 0 {
+			wav := silence()
+			data := objcClass("NSData").Send(objcSel("dataWithBytes:length:"), &wav[0], len(wav))
+			e.quiet = class.Send(objcSel("alloc")).Send(objcSel("initWithData:error:"), data, uintptr(0))
+			e.quiet.Send(objcSel("setNumberOfLoops:"), -1)
+		}
 	})
 	return e, nil
 }
@@ -176,8 +186,22 @@ func (e *avEngine) State() videoState {
 		st.Dur = objc.Send[cmTime](e.item, objcSel("duration")).seconds()
 		size := objc.Send[nsSize](e.item, objcSel("presentationSize"))
 		st.Width, st.Height = size.Width, size.Height
+		e.keepSound(e.linger.on(st.Playing, time.Now()))
 	})
 	return st
+}
+
+// keepSound plays silence, or stops.
+func (e *avEngine) keepSound(on bool) {
+	if e.closed || e.quiet == 0 || on == e.quietOn {
+		return
+	}
+	e.quietOn = on
+	if on {
+		e.quiet.Send(objcSel("play"))
+	} else {
+		e.quiet.Send(objcSel("stop"))
+	}
 }
 
 func (e *avEngine) Play() {
@@ -293,6 +317,8 @@ func (e *avEngine) Close() {
 	}
 	e.closed = true
 	withPool(func() {
+		e.quiet.Send(objcSel("stop"))
+		e.quiet.Send(objcSel("release"))
 		e.player.Send(objcSel("pause"))
 		// The next video's player may be there already.
 		if nativeStage.layer.Send(objcSel("player")) == e.player {

@@ -523,3 +523,27 @@ func TestDragFromEnd(t *testing.T) {
 		t.Fatal("dragging back from the end does not play")
 	}
 }
+
+func TestSoundLingers(t *testing.T) {
+	var l lingering
+	at := time.Unix(1000, 0)
+	if l.on(false, at) {
+		t.Fatal("on before anything played")
+	}
+	if !l.on(true, at) || !l.on(false, at.Add(soundLinger-time.Second)) {
+		t.Fatal("off too soon")
+	}
+	if l.on(false, at.Add(soundLinger)) {
+		t.Fatal("stays on")
+	}
+	if !l.on(true, at.Add(2*soundLinger)) {
+		t.Fatal("off while it plays")
+	}
+}
+
+func TestSilence(t *testing.T) {
+	w := silence()
+	if len(w) != 44+48000*4 || string(w[:4]) != "RIFF" || string(w[36:40]) != "data" {
+		t.Fatalf("%d bytes, %q", len(w), w[:44])
+	}
+}

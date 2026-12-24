@@ -35,6 +35,9 @@ const (
 	// exact time.
 	roughEvery  = 100 * time.Millisecond
 	settleAfter = 200 * time.Millisecond
+	// soundLinger is how long after a pause the Mac's sound output stays
+	// on: once it sleeps, the sound breaks up as the video goes on.
+	soundLinger = time.Minute
 	// playerWidth is how wide the player's own window opens.
 	playerWidth = 960
 )
