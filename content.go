@@ -293,6 +293,11 @@ func (a *app) thumb(it Item, compact bool) {
 				ui.Icon(icon("pin")).Style(iconSm)
 			})
 		}
+		if it.Remind.Every > 0 {
+			ui.Row().Style(chip).Label("Rappel").Tooltip(it.Remind.String()).Children(func() {
+				ui.Icon(icon("bell")).Style(iconSm)
+			})
+		}
 		if it.Done {
 			ui.Row().Style(chip).Children(func() {
 				ui.Icon(icon("check")).Style(iconSm, s.TextColor(s.Palette.Success))
@@ -393,6 +398,9 @@ func (a *app) listView() {
 						if it.Done {
 							ui.Icon(icon("check")).Style(iconSm, s.TextColor(s.Palette.Success))
 						}
+						if it.Remind.Every > 0 {
+							ui.Icon(icon("bell")).Style(iconSm).Tooltip(it.Remind.String())
+						}
 						ui.Text(it.DisplayTitle()).Style(s.FontWeight(s.Semibold), oneLine)
 					})
 					ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
@@ -442,6 +450,7 @@ func (a *app) itemMenu(m *ui.Menu, id string) {
 	m.Item("Épinglée").Checked(it.Pinned).Shortcut(ui.Cmd, ui.KeyD).OnClick(func() { a.togglePin(ids) })
 	m.Item("Terminée").Checked(it.Done).Shortcut(ui.Cmd, ui.KeyE).OnClick(func() { a.toggleDone(ids) })
 	m.Item("Tags…").Shortcut(0, ui.KeyT).Disabled(many).OnClick(func() { a.startTagging(id) })
+	m.Item(reminderLabel(it.Remind)).Checked(it.Remind.Every > 0).Disabled(many).OnClick(func() { a.startReminder(id) })
 	if tags := a.sp().tags(); len(tags) > 0 {
 		m.Submenu("Ajouter un tag", func(m *ui.Menu) {
 			for _, t := range tags {

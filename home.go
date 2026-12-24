@@ -148,24 +148,68 @@ func (a *app) homeView() {
 	})
 }
 
+// openNext opens what comes next in an item, from the Mac when ytpl
+// downloaded it.
+func (a *app) openNext(x nextUp) {
+	if isYouTube(x.Item.Kind) {
+		a.openVideo(x.Item.ID, x.Key)
+		return
+	}
+	a.openURL(x.URL)
+}
+
 // nextCard is what comes next in an item: its thumbnail, what it is in,
 // its title and how far along the item is. A click on the thumbnail or
-// the title opens it; its check checks it, and the next one takes its
-// place.
+// the title opens it, from the Mac when ytpl downloaded it; its check
+// checks it, and the next one takes its place.
 func (a *app) nextCard(x nextUp) {
-	open := func() { a.openURL(x.URL) }
+	local := func() bool {
+		if !isYouTube(x.Item.Kind) {
+			return false
+		}
+		_, ok := a.localPath(x.Key)
+		return ok
+	}
+	open := func() { a.openNext(x) }
+	openLabel := func() string {
+		if local() {
+			return "Lire depuis le Mac"
+		}
+		return "Ouvrir"
+	}
+	// The card stays as its item's reminder changes: what shows it reads
+	// the item.
+	remind := func() Reminder {
+		if it := a.space().item(x.Item.ID); it != nil {
+			return it.Remind
+		}
+		return Reminder{}
+	}
 	ui.Column().Style(s.Width(s.Fill), s.Radius(cardRadius), s.Overflow(s.Clip), s.Background(chipBg),
 		s.Shadow(s.BoxShadow{Y: 4, Blur: 12, Color: s.RGBA(0, 0, 0, 0.10)})).
 		Label(x.Title).
 		ContextMenu(func(m *ui.Menu) {
-			m.Item("Ouvrir").OnClick(open)
+			if p, ok := a.peekLocal(x.Key); ok && isYouTube(x.Item.Kind) {
+				m.Item("Lire depuis le Mac").OnClick(func() { a.playLocal(x.Key, p) })
+				m.Item("Ouvrir sur YouTube").OnClick(func() { a.openURL(x.URL) })
+			} else {
+				m.Item("Ouvrir").OnClick(open)
+			}
 			m.Item("Aperçu de « " + x.Item.DisplayTitle() + " »").OnClick(func() { a.preview.Set(x.Item.ID) })
+			r := ui.Untrack(remind)
+			m.Item(reminderLabel(r)).Checked(r.Every > 0).OnClick(func() { a.startReminder(x.Item.ID) })
 		}).Children(func() {
 		ui.Box().Style(s.Width(s.Fill), s.AspectRatio(16.0/9), s.Background(thumbBg), s.Overflow(s.Clip), s.Cursor(s.CursorPointer)).
-			Role(ui.RoleButton).Label("Ouvrir").Tooltip("Ouvrir").OnClick(open).Children(func() {
+			Role(ui.RoleButton).Label(openLabel).Tooltip(openLabel).OnClick(open).Children(func() {
 			if x.Thumb != "" {
 				netimage.Image(x.Thumb, netimage.Options{MaxSide: 640}).Style(fill)
 			}
+			ui.Show(local, func() {
+				ui.Row().Style(chip, s.Position(s.Absolute), s.Top(10), s.Left(10)).Children(func() {
+					ui.Icon(icon("download")).Style(iconSm)
+					ui.Text("Sur le Mac")
+				})
+			})
 		})
 		ui.Column().Style(s.Padding(12, 14, 14, 14), s.Gap(6)).Children(func() {
 			// What it is in: a click shows its preview.
@@ -192,6 +236,9 @@ func (a *app) nextCard(x nextUp) {
 					meta += x.Length
 				}
 				ui.Text(meta).Style(muted, s.FontSize(12), oneLine, s.Grow(1), s.MinWidth(0))
+				ui.Show(func() bool { return remind().Every > 0 }, func() {
+					ui.Icon(icon("bell")).Style(iconSm, muted).Label("Rappel").Tooltip(func() string { return remind().String() })
+				})
 				ui.Text(itoa(x.Done)+"/"+itoa(x.Total)).Style(muted, s.FontSize(12), s.FontFeatures("tnum"), s.NoShrink(true))
 			})
 			// How far along the item is.

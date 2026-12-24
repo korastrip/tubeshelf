@@ -57,6 +57,10 @@ func (a *app) dismiss(id int) {
 // toastLayer shows the toasts, centered at the bottom of the window,
 // letting the clicks around them through.
 func (a *app) toastLayer() {
+	// Toasts a closed window left go after a while in the new one.
+	for _, t := range a.toasts.Peek() {
+		a.c.After(toastLife, func() { a.dismiss(t.ID) })
+	}
 	ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(24), s.Gap(8), s.Align(s.Center)).
 		PassThrough(true).Children(func() {
 		ui.For(a.toasts.Get, func(t toast) int { return t.ID }, func(t toast) {

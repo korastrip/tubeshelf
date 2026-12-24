@@ -385,9 +385,9 @@ func (a *app) groupView(id string, groups *ui.Memo[[]dlGroup]) {
 func (a *app) localRow(v localVideo) {
 	ui.Row().Style(s.Width(s.Fill), s.Gap(14), s.Padding(8, 10), s.Radius(innerRadius-10), s.Align(s.Center),
 		s.Cursor(s.CursorPointer), s.Hover(s.Background(hoverBg))).
-		Label(v.Title).Tooltip("Ouvrir dans le lecteur").OnClick(func() { playLocal(v.Path) }).
+		Label(v.Title).Tooltip("Ouvrir dans le lecteur").OnClick(func() { a.playLocal(v.ID, v.Path) }).
 		ContextMenu(func(m *ui.Menu) {
-			m.Item("Ouvrir dans le lecteur").OnClick(func() { playLocal(v.Path) })
+			m.Item("Ouvrir dans le lecteur").OnClick(func() { a.playLocal(v.ID, v.Path) })
 			m.Item("Afficher dans le Finder").OnClick(func() { revealLocal(v.Path) })
 			m.Separator()
 			m.Item("Placer dans la Corbeille").Danger().OnClick(func() { a.trashLocal([]string{v.ID}) })
@@ -402,7 +402,7 @@ func (a *app) localRow(v localVideo) {
 			ui.Icon(icon("folder")).Style(iconSm)
 		})
 		ui.Button("").Label("Lire").Tooltip("Ouvrir dans le lecteur").Style(miniBtn, muted, s.NoShrink(true)).
-			OnClick(func() { playLocal(v.Path) }).Children(func() {
+			OnClick(func() { a.playLocal(v.ID, v.Path) }).Children(func() {
 			ui.Icon(icon("play")).Style(iconSm)
 		})
 		ui.Button("").Label("Placer dans la Corbeille").Tooltip("Placer dans la Corbeille").Style(miniBtn, muted, s.NoShrink(true)).

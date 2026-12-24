@@ -68,6 +68,7 @@ type Item struct {
 	PinnedAt   time.Time `json:"pinnedAt,omitzero"`
 	Added      time.Time `json:"added"`
 	Order      float64   `json:"order"`
+	Remind     Reminder  `json:"remind,omitzero"`
 	Loading    bool      `json:"loading,omitempty"`
 	Err        string    `json:"err,omitempty"`
 }

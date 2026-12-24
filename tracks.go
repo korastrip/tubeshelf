@@ -357,7 +357,7 @@ func (a *app) toggleCourse(itemID, slug string) {
 // opens it on YouTube.
 func (a *app) openVideo(itemID, videoID string) {
 	if p, ok := a.peekLocal(videoID); ok {
-		playLocal(p)
+		a.playLocal(videoID, p)
 		return
 	}
 	a.openYouTube(itemID, videoID)
@@ -365,8 +365,8 @@ func (a *app) openVideo(itemID, videoID string) {
 
 // openYouTube opens a video of a playlist on YouTube, in the playlist.
 func (a *app) openYouTube(itemID, videoID string) {
-	if it := a.sp().item(itemID); it != nil && a.c != nil {
-		a.c.OpenURL("https://www.youtube.com/watch?v=" + videoID + "&list=" + it.YTID)
+	if it := a.sp().item(itemID); it != nil {
+		a.openURL("https://www.youtube.com/watch?v=" + videoID + "&list=" + it.YTID)
 	}
 }
 

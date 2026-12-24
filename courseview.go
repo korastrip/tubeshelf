@@ -158,10 +158,13 @@ func indent(depth int) s.Attr {
 	return s.Padding(0, 10, 0, float32(10+depth*(18+12)))
 }
 
+// openURL opens a link in the browser, with the window closed too.
 func (a *app) openURL(u string) {
-	if a.c != nil {
-		a.c.OpenURL(u)
+	if !a.windowOpen() {
+		openExternal(u)
+		return
 	}
+	a.c.OpenURL(u)
 }
 
 // programView lists a program's courses, in their order, each with its

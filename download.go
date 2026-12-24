@@ -224,9 +224,10 @@ func (a *app) busy(videoID string) bool {
 	return a.downloading.Has(videoID) || slices.ContainsFunc(a.active.Get(), func(p dlProgress) bool { return p.ID == videoID })
 }
 
-// playLocal opens a downloaded video in the Mac's player.
-func playLocal(path string) {
-	cmd := exec.Command("open", path)
+// openExternal opens a file in its app, or a link in the browser, as the
+// Finder does. Tests replace it.
+var openExternal = func(target string) {
+	cmd := exec.Command("open", target)
 	if cmd.Start() == nil {
 		go cmd.Wait()
 	}
@@ -299,7 +300,7 @@ func (a *app) downloadVideo(itemID, videoID string) {
 				a.notify("alert", "Téléchargement raté : "+msg, "YouTube", func() { a.openYouTube(itemID, videoID) })
 				return
 			}
-			a.notify("check", "Vidéo téléchargée", "Lire", func() { playLocal(path) })
+			a.notify("check", "Vidéo téléchargée", "Lire", func() { a.playLocal(videoID, path) })
 		})
 	}()
 }
@@ -321,7 +322,7 @@ func (a *app) downloadButton(itemID string, v Video) {
 	ui.Button("").Label(label).Tooltip(label).Style(miniBtn, muted, s.NoShrink(true)).
 		Disabled(busy).OnClick(func() {
 		if p, ok := a.peekLocal(v.ID); ok {
-			playLocal(p)
+			a.playLocal(v.ID, p)
 			return
 		}
 		a.downloadVideo(itemID, v.ID)

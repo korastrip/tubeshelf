@@ -102,7 +102,8 @@ func (srv *mcpServer) handle(req rpcReq) (any, error) {
 				"Le space actif est utilisé quand aucun n'est précisé ; « * » vaut tous les spaces pour list_playlists, up_next et stats. " +
 				"Pour suivre un cours : list_videos (vidéos cochées, numérotées), set_watched (cocher par numéro ou jusqu'à un numéro), up_next (quoi regarder ensuite), stats (temps regardé) et get_video (de quoi parle une vidéo). " +
 				"download_video télécharge des vidéos YouTube sur le Mac (dans Vidéos) ; list_videos marque celles qui y sont. " +
-				"refresh_playlists va rechercher les infos d'une playlist dont le titre n'est pas venu ou qui a changé.",
+				"refresh_playlists va rechercher les infos d'une playlist dont le titre n'est pas venu ou qui a changé. " +
+				"set_reminder programme un rappel : l'app envoie une notification quand rien n'a été coché dans une playlist ou un cours depuis N jours.",
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
@@ -208,6 +209,12 @@ var mcpTools = []map[string]any{
 	{"name": "delete_folder", "description": "Supprime un dossier et ses sous-dossiers ; leurs playlists remontent dans le dossier parent.", "inputSchema": schema(map[string]any{"folder": pFolder, "space": pSpace}, "folder")},
 	{"name": "tag_playlists", "description": "Ajoute et/ou retire des tags à des playlists.", "inputSchema": schema(map[string]any{"ids": pIDs, "add": pStrings("Tags à ajouter"), "remove": pStrings("Tags à retirer"), "space": pSpace}, "ids")},
 	{"name": "set_pinned", "description": "Épingle ou désépingle des playlists.", "inputSchema": schema(map[string]any{"ids": pIDs, "pinned": map[string]any{"type": "boolean"}, "space": pSpace}, "ids", "pinned")},
+	{"name": "set_reminder", "description": "Programme un rappel sur des playlists ou cours : quand rien n'y a été coché depuis every jours, l'app TubeShelf envoie une notification à partir de l'heure donnée, une par jour au plus, tant qu'elle est ouverte. Un cours jamais commencé compte depuis la pose du rappel. every 0 retire le rappel.", "inputSchema": schema(map[string]any{
+		"ids":   pIDs,
+		"every": map[string]any{"type": "integer", "description": "Tous les N jours (1 : chaque jour, 7 : chaque semaine) ; 0 pour retirer le rappel"},
+		"time":  map[string]any{"type": "string", "description": "Heure à partir de laquelle le rappel vient, « 18:00 » ; par défaut celle du rappel déjà posé, sinon 18:00"},
+		"space": pSpace,
+	}, "ids", "every")},
 	{"name": "set_done", "description": "Marque des playlists comme terminées (regardées jusqu'au bout) ou non.", "inputSchema": schema(map[string]any{"ids": pIDs, "done": map[string]any{"type": "boolean"}, "space": pSpace}, "ids", "done")},
 	{"name": "rename_tag", "description": "Renomme un tag sur toutes les playlists du space (« java » → « Java »). Si le nouveau nom existe déjà, les deux tags sont fusionnés.", "inputSchema": schema(map[string]any{
 		"from": map[string]any{"type": "string", "description": "Tag actuel"}, "to": map[string]any{"type": "string", "description": "Nouveau nom"}, "space": pSpace,
@@ -259,6 +266,8 @@ type toolArgs struct {
 	By      string   `json:"by"`
 	Days    int      `json:"days"`
 	Video   string   `json:"video"`
+	Every   *int     `json:"every"`
+	Time    string   `json:"time"`
 }
 
 func (srv *mcpServer) call(name string, raw json.RawMessage) (string, error) {
@@ -387,6 +396,9 @@ func (srv *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 			}
 			if it.Done {
 				b.WriteString(" · terminée")
+			}
+			if it.Remind.Every > 0 {
+				b.WriteString(" · rappel : " + strings.ToLower(it.Remind.String()))
 			}
 			if it.Err != "" {
 				b.WriteString(" · " + it.Err)
@@ -685,6 +697,34 @@ func (srv *mcpServer) call(name string, raw json.RawMessage) (string, error) {
 			return "", err
 		}
 		return write(fmt.Sprintf("%d playlist(s) mise(s) à jour", n))
+
+	case "set_reminder":
+		if a.Every == nil || *a.Every < 0 || *a.Every > 365 {
+			return "", errors.New("il faut every, de 0 à 365 jours")
+		}
+		hour, minute, own := remindHour, 0, a.Time != ""
+		if own {
+			var err error
+			if hour, minute, err = parseClock(a.Time); err != nil {
+				return "", err
+			}
+		}
+		var r Reminder
+		n, err := eachItem(sp, a.IDs, func(it *Item) {
+			h, m := hour, minute
+			if !own && it.Remind.Every > 0 {
+				h, m = it.Remind.Hour, it.Remind.Minute
+			}
+			it.setReminder(*a.Every, h, m, time.Now())
+			r = it.Remind
+		})
+		if err != nil {
+			return "", err
+		}
+		if *a.Every == 0 {
+			return write(fmt.Sprintf("Rappel retiré de %d playlist(s)", n))
+		}
+		return write(fmt.Sprintf("Rappel posé sur %d playlist(s) : %s. Les notifications viennent tant que l'app TubeShelf est ouverte.", n, strings.ToLower(r.String())))
 
 	case "rename_tag":
 		from, to := strings.TrimSpace(strings.TrimPrefix(a.From, "#")), strings.TrimSpace(strings.TrimPrefix(a.To, "#"))

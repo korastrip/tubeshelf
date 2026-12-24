@@ -186,6 +186,7 @@ func (a *app) dialogs() {
 		ui.Shortcut(ui.Cmd, ui.KeyEnter, a.commitTags)
 	})
 
+	a.reminderDialog()
 	a.previewDialog()
 	a.helpDialog()
 	a.palettes()
@@ -279,6 +280,7 @@ func (a *app) previewDialog() {
 						}
 						return "Terminée"
 					}()).Style(softCapsule).OnClick(func() { a.preview.Set(""); a.toggleDone([]string{id}) })
+					ui.Button(reminderLabel(it.Remind)).Style(softCapsule).OnClick(func() { a.preview.Set(""); a.startReminder(id) })
 				})
 			})
 		})

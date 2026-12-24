@@ -100,6 +100,15 @@ type app struct {
 	// The Statistiques and Wrapped windows, while open.
 	statsWin, wrappedWin *mygo.Window
 	period               *ui.Signal[string] // the Statistiques window's
+	win                  *mygo.Window       // the app's window, which closes and opens again
+
+	// Reminders: the item whose reminder the dialog sets, the paces it
+	// offers, the one chosen, and its time of the day.
+	reminding  *ui.Signal[string]
+	paces      []int
+	remindPace *ui.Signal[int]
+	remindAt   *ui.Signal[time.Time]
+	remind     *reminders // nil in tests
 }
 
 func newApp(path string) *app {
@@ -137,6 +146,9 @@ func newApp(path string) *app {
 		tagging:       ui.NewSignal(""),
 		searching:     ui.NewSignal(false),
 		tagText:       ui.NewSignalFunc([]string(nil), slices.Equal),
+		reminding:     ui.NewSignal(""),
+		remindPace:    ui.NewSignal(0),
+		remindAt:      ui.NewSignal(time.Time{}),
 	}
 	a.typing = ui.NewSignal(false)
 	a.toasts = ui.NewSignalFunc[[]toast](nil, nil)
@@ -242,9 +254,14 @@ func (a *app) reload() {
 	a.fixNav()
 	a.fixTagNav()
 	a.rev.Update(func(n int) int { return n + 1 })
-	if a.c != nil {
+	if a.windowOpen() {
 		a.c.Post(a.fetchMissing)
 	}
+}
+
+// windowOpen tells whether the app's view is shown; tests have no win.
+func (a *app) windowOpen() bool {
+	return a.c != nil && (a.win == nil || !a.win.IsDestroyed())
 }
 
 // fetchMissing fetches the items whose title never came, or which were

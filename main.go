@@ -17,31 +17,59 @@ func main() {
 		}
 		return
 	}
-	a := newApp(libraryPath())
+	path := libraryPath()
+	a := newApp(path)
+	a.remind = newReminders(path)
 	if t := a.theme.Peek(); t != "" {
 		mygo.Theme.SetSource(mygo.ThemeSource(t))
 	}
+	// A click on a reminder opens what comes next in its item, the click
+	// that launched the app too.
+	mygo.App.OnNotificationClick(func(id string) { openReminded(path, id) })
+	// The app stays open without its window, so that reminders still
+	// come: the Dock icon and the menu bar's open the window again, ⌘Q
+	// quits.
+	mygo.App.OnWindowAllClosed(func() {})
+	mygo.App.OnActivate(func(bool) { a.openWindow() })
 	mygo.App.WhenReady(func() {
-		mygo.NewWindow(mygo.WindowOptions{
-			Title:         "TubeShelf",
-			Width:         1320,
-			Height:        860,
-			MinWidth:      760,
-			MinHeight:     520,
-			StateKey:      "main",
-			TitleBarStyle: mygo.TitleBarHiddenInset,
-			// The traffic lights sit in the sidebar, as far in from its
-			// side as its rows' icons, and on the line of the buttons of
-			// its band and the window's title bar.
-			TrafficLightPosition: &mygo.Point{X: sideMargin + sidePad + sideInset - 4, Y: sideMargin + bandH/2 - 7},
-			// The whole window is Liquid Glass: the desktop shows through,
-			// frosted (macOS 26; Acrylic on Windows 11).
-			Transparent: true,
-			Vibrancy:    mygo.VibrancyGlass,
-			Content:     ui.View(a.view),
-		})
+		a.addTray()
+		if inBackground() {
+			// macOS brings an app it starts to the front: it goes back.
+			mygo.App.Hide()
+		} else {
+			a.openWindow()
+		}
+		if mygo.NotificationsSupported() {
+			go a.remind.run()
+		}
 	})
 	if err := mygo.App.Run(); err != nil {
 		log.Fatal(err)
 	}
+}
+
+// openWindow opens the app's window, unless it is open.
+func (a *app) openWindow() {
+	if a.win != nil && !a.win.IsDestroyed() {
+		return
+	}
+	a.freshen()
+	a.win = mygo.NewWindow(mygo.WindowOptions{
+		Title:         "TubeShelf",
+		Width:         1320,
+		Height:        860,
+		MinWidth:      760,
+		MinHeight:     520,
+		StateKey:      "main",
+		TitleBarStyle: mygo.TitleBarHiddenInset,
+		// The traffic lights sit in the sidebar, as far in from its
+		// side as its rows' icons, and on the line of the buttons of
+		// its band and the window's title bar.
+		TrafficLightPosition: &mygo.Point{X: sideMargin + sidePad + sideInset - 4, Y: sideMargin + bandH/2 - 7},
+		// The whole window is Liquid Glass: the desktop shows through,
+		// frosted (macOS 26; Acrylic on Windows 11).
+		Transparent: true,
+		Vibrancy:    mygo.VibrancyGlass,
+		Content:     ui.View(a.view),
+	})
 }
