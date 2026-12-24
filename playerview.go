@@ -77,17 +77,14 @@ func (a *app) playerView(p *player) {
 		OnPointerMove(func(_, _ float32) { wake() }).
 		OnKey(keyDown).OnKeyUp(keyUp).
 		Children(func() {
-			// A press on the video plays or pauses it, two take the screen.
 			ui.NativeView(p.eng.Stage()).Style(cover).Children(func() {
 				ui.Box().Style(cover, s.When(hidden, s.Cursor(s.CursorNone))).OnPointer(func(e ui.PointerEvent) {
 					if e.Kind != ui.PointerPress || e.Button != 0 {
 						return
 					}
 					root.Focus()
-					p.toggle()
-					if e.Clicks == 2 {
-						a.fullScreen()
-					}
+					w := a.playerWindow()
+					a.pressVideo(p, e.Clicks, w == nil || w.IsFocused(), eventTime())
 				})
 			})
 			ui.Show(p.ended, func() { a.playerEnd(c, p) })

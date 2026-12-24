@@ -315,3 +315,19 @@ func goString(s objc.ID) string {
 	}
 	return objc.Send[string](s, objcSel("UTF8String"))
 }
+
+// uptime is for how long the Mac has been on, in seconds, as events tell
+// their time. No video may have been played yet, nor withPool be ready: it
+// and eventTime run in the main thread's own pool.
+func uptime() float64 {
+	return objc.Send[float64](objcClass("NSProcessInfo").Send(objcSel("processInfo")), objcSel("systemUptime"))
+}
+
+// eventTime is when the event being handled happened.
+func eventTime() float64 {
+	ev := objcClass("NSApplication").Send(objcSel("sharedApplication")).Send(objcSel("currentEvent"))
+	if ev == 0 {
+		return 0
+	}
+	return objc.Send[float64](ev, objcSel("timestamp"))
+}

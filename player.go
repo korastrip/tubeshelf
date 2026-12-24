@@ -188,6 +188,7 @@ func (a *app) showPlayer() {
 		Content:              ui.View(a.playerWindowView),
 	})
 	a.playerWin = w
+	a.watchFront(w)
 	w.OnClosed(func() {
 		if a.playerWin == w {
 			a.playerWin = nil
