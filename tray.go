@@ -83,11 +83,18 @@ func (a *app) addTray() {
 	}()
 }
 
-// trayItems are the items of the menu bar icon's menu.
+// trayItems are the items of the menu bar icon's menu. An item with a
+// submenu takes no click of its own on macOS: the first item plays the
+// next video at once, and each video's submenu starts with Lire.
 func (a *app) trayItems(atLogin bool) []*mygo.MenuItem {
 	a.freshen()
-	items := []*mygo.MenuItem{{Label: "À suivre", Disabled: true}}
 	next := a.sp().upNext(homeCount)
+	var items []*mygo.MenuItem
+	if len(next) > 0 {
+		items = append(items, &mygo.MenuItem{Label: "Lire la prochaine vidéo", ToolTip: next[0].Title, Click: func(*mygo.MenuItem, *mygo.Window) { a.playNext() }},
+			mygo.Separator())
+	}
+	items = append(items, &mygo.MenuItem{Label: "À suivre", Disabled: true})
 	if len(next) == 0 {
 		items = append(items, &mygo.MenuItem{Label: "Rien à suivre pour l'instant", Disabled: true})
 	}
@@ -96,17 +103,16 @@ func (a *app) trayItems(atLogin bool) []*mygo.MenuItem {
 		if x.Length != "" {
 			sub += " · " + x.Length
 		}
-		_, local := a.peekLocal(x.Key)
-		local = local && isYouTube(x.Item.Kind)
-		if local {
+		if a.playsHere(x) {
 			sub += " · Sur le Mac"
 		}
-		items = append(items, &mygo.MenuItem{ID: x.Item.ID + "/" + x.Key, Label: cutTitle(x.Title), Subtitle: sub, ToolTip: x.Title, Click: func(*mygo.MenuItem, *mygo.Window) {
-			if local {
-				// It plays in the app's player, which comes to the front.
-				mygo.App.Focus()
-			}
-			a.openNext(x)
+		items = append(items, &mygo.MenuItem{ID: x.Item.ID + "/" + x.Key, Label: cutTitle(x.Title), Subtitle: sub, ToolTip: x.Title, Submenu: []*mygo.MenuItem{
+			{Label: "Lire", Click: func(*mygo.MenuItem, *mygo.Window) { a.play(x) }},
+			{Label: "Marquer comme vue", Click: func(*mygo.MenuItem, *mygo.Window) { a.markNext(x) }},
+			{Label: "Voir la playlist", Click: func(*mygo.MenuItem, *mygo.Window) {
+				a.showItem(x.Item.ID)
+				a.showWindow()
+			}},
 		}})
 	}
 	return append(items,
@@ -117,6 +123,59 @@ func (a *app) trayItems(atLogin bool) []*mygo.MenuItem {
 		mygo.Separator(),
 		&mygo.MenuItem{Label: "Quitter " + dataName(isDev), Accelerator: "Cmd+Q", Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
 	)
+}
+
+// playsHere tells whether what comes next plays in the app's player: a
+// video on the Mac.
+func (a *app) playsHere(x nextUp) bool {
+	_, ok := a.peekLocal(x.Key)
+	return ok && isYouTube(x.Item.Kind)
+}
+
+// play opens what comes next from outside the window: the app's player
+// comes to the front.
+func (a *app) play(x nextUp) {
+	if a.playsHere(x) {
+		mygo.App.Focus()
+	}
+	a.openNext(x)
+}
+
+// playNext plays the first of what comes next, or shows the window when
+// nothing does.
+func (a *app) playNext() {
+	a.freshen()
+	if next := a.sp().upNext(1); len(next) > 0 {
+		a.play(next[0])
+		return
+	}
+	a.showWindow()
+}
+
+// markNext checks what comes next in an item, for the one after to take
+// its place. The menu may be older than the library: what was checked
+// since stays so.
+func (a *app) markNext(x nextUp) {
+	a.sync()
+	if sp := a.sp(); sp.item(x.Item.ID) != nil && !sp.checked(x.Item.ID, x.Key) {
+		a.toggleWatched(x.Item.ID, x.Key)
+	}
+}
+
+// showItem goes to an item, where it is sorted, with its videos open.
+func (a *app) showItem(id string) {
+	a.freshen()
+	it := a.sp().item(id)
+	if it == nil {
+		return
+	}
+	nav := navUnsorted
+	if it.Folder != "" {
+		nav = "f:" + it.Folder
+	}
+	a.goTo(nav)
+	a.selected.Set(id)
+	a.preview.Set(id)
 }
 
 func setOpenAtLogin(open bool) {

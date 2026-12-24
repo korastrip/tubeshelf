@@ -33,7 +33,7 @@ const toastLife = 4 * time.Second
 // notify shows a toast; with a label, its button runs action, and the
 // toast goes.
 func (a *app) notify(iconName, text, label string, action func()) {
-	if a.c == nil || a.toasts == nil {
+	if !a.windowOpen() || a.toasts == nil {
 		return
 	}
 	a.toastSeq++

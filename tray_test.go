@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -51,11 +52,11 @@ func TestTrayItems(t *testing.T) {
 		t.Fatal(err)
 	}
 	items := a.trayItems(true)
-	want := append([]string{"À suivre", strings.Repeat("é", menuTitleMax-1) + "…", "D", "C", "B"}, rest...)
+	want := append([]string{"Lire la prochaine vidéo", "À suivre", strings.Repeat("é", menuTitleMax-1) + "…", "D", "C", "B"}, rest...)
 	if got := trayLabels(items); !slices.Equal(got, want) {
 		t.Fatalf("items: %q, want %q", got, want)
 	}
-	if got := items[2].Subtitle; got != "Playlist 3 · 1/2 · 9:52" {
+	if got := items[4].Subtitle; got != "Playlist 3 · 1/2 · 9:52" {
 		t.Errorf("subtitle %q", got)
 	}
 	if i := slices.IndexFunc(items, func(it *mygo.MenuItem) bool { return it.Type == mygo.MenuItemCheckbox }); !items[i].Checked {
@@ -63,12 +64,76 @@ func TestTrayItems(t *testing.T) {
 	}
 
 	a.local.Set(map[string]localVideo{"i2b": {ID: "i2b", Path: "/m/C.mp4"}})
-	if got := a.trayItems(false)[3].Subtitle; got != "Playlist 2 · 1/2 · 9:52 · Sur le Mac" {
+	if got := a.trayItems(false)[5].Subtitle; got != "Playlist 2 · 1/2 · 9:52 · Sur le Mac" {
 		t.Errorf("subtitle of a downloaded video %q", got)
 	}
 
-	items[2].Click(items[2], nil)
+	click := func(items []*mygo.MenuItem, video, action string) {
+		t.Helper()
+		for _, it := range items {
+			for _, sub := range it.Submenu {
+				if it.Label == video && sub.Label == action {
+					sub.Click(sub, nil)
+					return
+				}
+			}
+		}
+		t.Fatalf("no %q on %q", action, video)
+	}
+	click(items, "D", "Lire")
 	if !slices.Equal(opened, []string{"https://www.youtube.com/watch?v=i3b&list=PLi3"}) {
 		t.Errorf("opened %v", opened)
+	}
+
+	// Checked, its place goes to the next one, and the file has it.
+	click(items, "D", "Marquer comme vue")
+	want = append([]string{"Lire la prochaine vidéo", "À suivre", strings.Repeat("é", menuTitleMax-1) + "…", "C", "B", "A"}, rest...)
+	if got := trayLabels(a.trayItems(false)); !slices.Equal(got, want) {
+		t.Errorf("after a check: %q, want %q", got, want)
+	}
+	if !loadLibrary(path).Spaces[0].checked("i3", "i3b") {
+		t.Error("the check was not saved")
+	}
+	// The same menu, still open, does not take the check back.
+	click(items, "D", "Marquer comme vue")
+	if !a.sp().checked("i3", "i3b") {
+		t.Error("a second click took the check back")
+	}
+
+	a.goTo(navHome)
+	a.showItem("i1")
+	if a.preview.Peek() != "i1" || a.nav.Peek() != navUnsorted {
+		t.Errorf("playlist shown: %q in %q", a.preview.Peek(), a.nav.Peek())
+	}
+}
+
+// TestMarkNextKeepsOthers checks a video without losing what the MCP
+// server wrote since the menu was made.
+func TestMarkNextKeepsOthers(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	path := filepath.Join(t.TempDir(), "library.json")
+	lib := defaultLibrary()
+	sp := lib.Spaces[0]
+	sp.Items = []*Item{{ID: "i1", Kind: KindPlaylist, YTID: "PL1", Title: "Un"}}
+	sp.Tracks = map[string]*Track{"i1": {Videos: []Video{{ID: "v1", Title: "V1"}, {ID: "v2", Title: "V2"}}}}
+	if err := lib.save(path); err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(path)
+	a.freshen()
+	next := a.sp().upNext(1)[0]
+
+	other := loadLibrary(path)
+	other.Spaces[0].Items[0].Title = "Renommée"
+	if err := other.save(path); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Second)
+	os.Chtimes(path, later, later)
+
+	a.markNext(next)
+	got := loadLibrary(path).Spaces[0]
+	if got.Items[0].Title != "Renommée" || !got.checked("i1", "v1") || got.checked("i1", "v2") {
+		t.Errorf("title %q, watched %v", got.Items[0].Title, got.Tracks["i1"].Watched)
 	}
 }
