@@ -116,6 +116,7 @@ func (a *app) playLocal(itemID, videoID, path string) {
 		if p.ended.Peek() {
 			p.replay()
 		}
+		a.uncoverPlayer(p)
 		a.frontPlayer()
 		return
 	}
@@ -145,9 +146,19 @@ func (a *app) playLocal(itemID, videoID, path string) {
 	} else {
 		a.closePlayer()
 	}
+	a.uncoverPlayer(p)
 	a.player.Set(p)
 	a.frontPlayer()
 	go p.run(a)
+}
+
+// uncoverPlayer closes what would lie over a video played in the app's
+// window, as the preview of the playlist it was chosen in.
+func (a *app) uncoverPlayer(p *player) {
+	if !p.own {
+		a.preview.Set("")
+		a.help.Set(false)
+	}
 }
 
 // run looks where the video is until the player leaves it.

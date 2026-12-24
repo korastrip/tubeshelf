@@ -547,3 +547,58 @@ func TestSilence(t *testing.T) {
 		t.Fatalf("%d bytes, %q", len(w), w[:44])
 	}
 }
+
+// TestPlayFromPreview plays a video chosen in a playlist's preview, which
+// goes away, and the keys are the player's.
+func TestPlayFromPreview(t *testing.T) {
+	th := newTheater(t)
+	th.a.sp().Tracks["i1"].Originals = true // nothing to fetch
+	tt := ui.NewTester(th.a.view, 1280, 820)
+	defer tt.Close()
+	open := func() {
+		th.a.preview.Set("i1")
+		for range 40 {
+			tt.Advance(16 * time.Millisecond)
+			tt.Frame()
+		}
+	}
+	// The title is beside its checkbox, of the same name.
+	choose := func() {
+		t.Helper()
+		box, ok := tt.AccessByRole(ui.RoleCheckBox, "Un")
+		if !ok {
+			t.Fatal("no video to choose")
+		}
+		tt.ClickAt(ui.Point{X: box.Bounds.X + box.Bounds.W + 18, Y: box.Bounds.Y + box.Bounds.H/2})
+	}
+	open()
+	if !tt.HasText("Un") {
+		t.Fatalf("no preview: %q", tt.Texts())
+	}
+	choose()
+	for range 40 {
+		tt.Advance(16 * time.Millisecond)
+		tt.Frame()
+	}
+	p := th.a.player.Peek()
+	if p == nil || p.id != "v1" {
+		t.Fatal("the video does not play")
+	}
+	if th.a.preview.Peek() != "" || tt.HasText("Deux") {
+		t.Error("the preview stays over the video")
+	}
+	th.tick(1)
+	tt.Frame()
+	tt.Key(0, ui.KeyRight)
+	if p.pos.Peek() < skipBy {
+		t.Errorf("the arrows are not the player's: at %v", p.pos.Peek())
+	}
+	// In a window of its own, it covers nothing.
+	th.a.closePlayer()
+	th.a.changeSettings(func(st *settings) { st.PlayerWindow = true })
+	open()
+	choose()
+	if th.a.preview.Peek() != "i1" {
+		t.Error("the preview closed for a video in another window")
+	}
+}
