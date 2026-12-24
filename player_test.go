@@ -374,6 +374,14 @@ func TestPlayerView(t *testing.T) {
 	if th.e.st.Pos != 20 {
 		t.Errorf("an arrow after a click: %v", th.e.st.Pos)
 	}
+	// A press on the time bar goes there.
+	if err := tt.Click("Position"); err != nil || th.e.st.Pos < 45 || th.e.st.Pos > 55 {
+		t.Errorf("the middle of the time bar: %v, %v", th.e.st.Pos, err)
+	}
+	tt.Key(0, ui.KeyLeft)
+	if th.e.st.Pos > 45 {
+		t.Errorf("← on the time bar: %v", th.e.st.Pos)
+	}
 	if err := tt.Click("Couper le son"); err != nil || th.e.volume != 0 {
 		t.Errorf("muted: %v, %v", th.e.volume, err)
 	}
@@ -402,7 +410,7 @@ func TestPlayerView(t *testing.T) {
 	}
 	th.tick(200)
 	tt.Advance(time.Second)
-	if err := tt.Click("Lire la suivante"); err != nil {
+	if err := tt.Click("Lire la suivante : Deux"); err != nil {
 		t.Fatal(err)
 	}
 	th.tick(0)

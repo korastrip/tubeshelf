@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime"
 	"sync"
+	"unicode"
 	"unsafe"
 
 	"github.com/ebitengine/purego"
@@ -72,6 +73,7 @@ var (
 	poolPush    uintptr
 	poolPop     uintptr
 	legible     objc.ID // AVMediaCharacteristicLegible
+	forcedOnly  objc.ID // AVMediaCharacteristicContainsOnlyForcedSubtitles
 	nativeStage *nativeVideo
 )
 
@@ -104,6 +106,9 @@ func loadPlayer() error {
 		}
 		if sym, err := purego.Dlsym(avf, "AVMediaCharacteristicLegible"); err == nil {
 			legible = **(**objc.ID)(unsafe.Pointer(&sym))
+		}
+		if sym, err := purego.Dlsym(avf, "AVMediaCharacteristicContainsOnlyForcedSubtitles"); err == nil {
+			forcedOnly = **(**objc.ID)(unsafe.Pointer(&sym))
 		}
 		withPool(func() {
 			v := &nativeVideo{}
@@ -206,7 +211,8 @@ func (e *avEngine) SetVolume(v float64) {
 	withPool(func() { e.player.Send(objcSel("setVolume:"), float32(v)) })
 }
 
-// subtitles are the file's subtitle tracks, and their group.
+// subtitles are the file's subtitle tracks, and their group. AVFoundation
+// doubles each with one of its forced lines alone, which are left out.
 func (e *avEngine) subtitles() (group, options objc.ID, n int) {
 	if legible == 0 {
 		return
@@ -214,6 +220,10 @@ func (e *avEngine) subtitles() (group, options objc.ID, n int) {
 	asset := e.item.Send(objcSel("asset"))
 	if group = asset.Send(objcSel("mediaSelectionGroupForMediaCharacteristic:"), legible); group != 0 {
 		options = group.Send(objcSel("options"))
+		if forcedOnly != 0 {
+			without := objcClass("NSArray").Send(objcSel("arrayWithObject:"), forcedOnly)
+			options = objcClass("AVMediaSelectionGroup").Send(objcSel("mediaSelectionOptionsFromArray:withoutMediaCharacteristics:"), options, without)
+		}
 		n = objc.Send[int](options, objcSel("count"))
 	}
 	return
@@ -228,9 +238,14 @@ func (e *avEngine) Subtitles() (names []string, shown int) {
 			return
 		}
 		cur := e.item.Send(objcSel("currentMediaSelection")).Send(objcSel("selectedMediaOptionInMediaSelectionGroup:"), group)
+		french := objcClass("NSLocale").Send(objcSel("localeWithLocaleIdentifier:"), nsString("fr"))
 		for i := range n {
 			o := options.Send(objcSel("objectAtIndex:"), i)
-			names = append(names, goString(o.Send(objcSel("displayName"))))
+			name := []rune(goString(o.Send(objcSel("displayNameWithLocale:"), french)))
+			if len(name) > 0 {
+				name[0] = unicode.ToUpper(name[0])
+			}
+			names = append(names, string(name))
 			if cur != 0 && objc.Send[bool](o, objcSel("isEqual:"), cur) {
 				shown = i
 			}

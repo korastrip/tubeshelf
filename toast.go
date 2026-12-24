@@ -74,7 +74,13 @@ func (a *app) toastLayer() {
 	for _, t := range a.toasts.Peek() {
 		a.c.After(toastLife, func() { a.dismiss(t.ID) })
 	}
-	ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(24), s.Gap(8), s.Align(s.Center)).
+	bottom := func() s.Length {
+		if p := a.player.Get(); p != nil && !p.own {
+			return s.Px(endBelow) // over the player's bar
+		}
+		return s.Px(24)
+	}
+	ui.Column().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(bottom), s.Gap(8), s.Align(s.Center)).
 		PassThrough(true).Children(func() {
 		ui.For(a.toasts.Get, func(t toast) int { return t.ID }, func(t toast) {
 			ui.Row().Style(toastMotion, s.Gap(10), s.Height(44), s.Padding(0, 6, 0, 16), s.Radius(22), s.Align(s.Center),

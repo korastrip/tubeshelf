@@ -24,15 +24,22 @@ const (
 	barPad      = 10
 	barRadius   = btnH/2 + barPad // around its round buttons
 
-	endPad    = 16
-	endRadius = capsuleH/2 + endPad // around its capsules
-	endBelow  = 96                  // the bar's room under the end's card
+	endWidth  = 560
+	endPad    = 12
+	endRadius = 24
+	endBelow  = 104 // the bar's room under what the end shows
+	endAround = 104 // the title, the buttons and the note around its card
 )
 
 var (
 	playerPane = s.Of(s.Background(paneFill), s.BorderWidth(0.5), s.BorderColor(paneRim), s.TextColor(ink),
 		s.Shadow(s.BoxShadow{Y: 8, Blur: 24, Color: s.RGBA(0, 0, 0, 0.30)}))
-	cover  = s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0))
+	cover = s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0))
+	// What shows at the end lies over the video darkened, in both themes.
+	onVideo    = s.Hex("#ffffff")
+	endCapsule = s.Of(capsule, s.TextColor(onVideo), s.Background(s.RGBA(255, 255, 255, 0.16)), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.26))), s.Pressed(s.Background(s.RGBA(255, 255, 255, 0.34))))
+	endShade   = ui.LinearGradient{Angle: 180, Stops: []ui.GradientStop{{Color: s.RGBA(0, 0, 0, 0), At: 0}, {Color: s.RGBA(0, 0, 0, 0.85), At: 1}}}
+
 	clockS = s.Of(muted, s.FontSize(12), s.FontFeatures("tnum"), s.NoShrink(true), s.NoWrap(true))
 )
 
@@ -83,7 +90,7 @@ func (a *app) playerView(p *player) {
 					}
 				})
 			})
-			ui.Show(p.ended, func() { a.playerEnd(p) })
+			ui.Show(p.ended, func() { a.playerEnd(c, p) })
 			a.playerTop(c, p, fades, hidden)
 			ui.Row().Style(s.Position(s.Absolute), s.Left(playerInset), s.Right(playerInset), s.Bottom(playerInset), s.Justify(s.Center), fades).
 				PassThrough(true).IgnoreInput(hidden).Children(func() {
@@ -160,9 +167,10 @@ func (a *app) playerTop(c *ui.Context, p *player, fades s.Attr, hidden func() bo
 	})
 }
 
-// playerEnd is what shows once the video ended: the next one, which plays
-// when it is asked to only.
-func (a *app) playerEnd(p *player) {
+// playerEnd is what shows once the video ended, as YouTube's end screen
+// does: the next one as a large thumbnail with its title on it, which plays
+// when it is clicked only.
+func (a *app) playerEnd(c *ui.Context, p *player) {
 	type following struct {
 		nextUp
 		ok, here, other bool // there is one, on the Mac, of another item
@@ -174,71 +182,97 @@ func (a *app) playerEnd(p *player) {
 			return following{}
 		}
 		x, ok := sp.nextAfter(p.item, p.id)
+		x.Done, x.Total = sp.progress(x.Item.ID)
 		_, here := a.localPath(x.Key)
 		return following{x, ok, here && isYouTube(x.Item.Kind), p.item != "" && x.Item.ID != p.item}
 	}, func(x, y following) bool {
-		return x.Item.ID == y.Item.ID && x.Key == y.Key && x.ok == y.ok && x.here == y.here && x.other == y.other
+		return x.Item.ID == y.Item.ID && x.Key == y.Key && x.Done == y.Done && x.ok == y.ok && x.here == y.here && x.other == y.other
 	})
-	ui.Column().Style(cover, s.Background(s.RGBA(0, 0, 0, 0.55)), s.Align(s.Center), s.Justify(s.Center), s.Padding(sideMargin+bandH, playerInset, endBelow, playerInset),
-		ui.Animate(&ui.Transition{Animation: ui.Snappy, Opacity: true}), s.Enter(s.Opacity(0))).PassThrough(true).Children(func() {
-		ui.Column().Style(playerPane, s.Width(s.Fill), s.MaxWidth(440), s.Radius(endRadius), s.Padding(endPad), s.Gap(14)).KeepFocus().
-			Label("Fin de la vidéo").Children(func() {
-			ui.DynamicOn(func() following { return next.Get() }, func(x following) {
+	// The card is as large as the room between the title and the bar lets it.
+	size := c.Size()
+	room := func() float32 {
+		z := size.Get()
+		return max(160, min(endWidth, z.Width-2*playerInset, (z.Height-sideMargin-bandH-endBelow-endAround)*16/9))
+	}
+	width := func() s.Length { return s.Px(room()) }
+	tiny := func() bool { return room() < 360 } // its title alone fits
+	ui.Column().Style(cover, s.Background(s.RGBA(0, 0, 0, 0.72)), s.Align(s.Center), s.Justify(s.Center), s.Gap(12), s.TextColor(onVideo),
+		s.Padding(sideMargin+bandH, playerInset, endBelow, playerInset),
+		ui.Animate(&ui.Transition{Animation: ui.Snappy, Opacity: true}), s.Enter(s.Opacity(0))).PassThrough(true).KeepFocus().
+		Label("Fin de la vidéo").Children(func() {
+		ui.DynamicOn(next.Get, func(x following) {
+			switch {
+			case !x.ok:
+				ui.Text("Plus rien à suivre dans ce space").Style(s.FontSize(17), s.FontWeight(s.Semibold))
+				return
+			case x.other:
+				ui.Text("Playlist terminée · Playlist suivante").Style(s.FontSize(14), s.FontWeight(s.Semibold))
+			default:
+				ui.Text("Vidéo suivante").Style(s.FontSize(14), s.FontWeight(s.Semibold))
+			}
+			open := func() { a.playAfter(p, x.nextUp) }
+			label, where := "Lire la suivante", "Sur le Mac"
+			if !x.here {
+				label, where = "Ouvrir dans le navigateur", "Pas sur le Mac : s'ouvre dans le navigateur"
+			}
+			ui.Box().Style(s.Width(width), s.AspectRatio(16.0/9), s.NoShrink(true), s.Radius(endRadius), s.Overflow(s.Clip), s.Background(s.Hex("#2a2a2e")),
+				s.Cursor(s.CursorPointer), s.Shadow(s.BoxShadow{Y: 12, Blur: 36, Color: s.RGBA(0, 0, 0, 0.45)}),
+				ui.Animate(&ui.Transition{Pose: true, Animation: ui.Snappy}), s.Hover(s.Scale(1.015)), s.Pressed(s.Scale(0.985))).
+				Role(ui.RoleButton).Focusable().Label(label + " : " + x.Title).OnClick(open).Children(func() {
+				if x.Thumb != "" {
+					netimage.Image(x.Thumb, netimage.Options{MaxSide: 640}).Style(cover)
+				}
+				if isYouTube(x.Item.Kind) {
+					// The sharp thumbnail over the small one, for the videos that have it.
+					netimage.Image("https://i.ytimg.com/vi/"+x.Key+"/maxresdefault.jpg", netimage.Options{MaxSide: 1280}).Style(cover)
+				}
+				ui.Row().Style(chip, s.Position(s.Absolute), s.Top(endPad), s.Left(endPad)).Hidden(tiny).Children(func() {
+					name := "download"
+					if !x.here {
+						name = "external"
+					}
+					ui.Icon(icon(name)).Style(iconSm)
+					ui.Text(where)
+				})
+				ui.Box().Style(cover, s.Align(s.Center), s.Justify(s.Center)).PassThrough(true).Hidden(tiny).Children(func() {
+					ui.Box().Style(s.Width(56), s.Height(56), s.Radius(28), s.Background(s.RGBA(0, 0, 0, 0.6)), s.BorderWidth(1), s.BorderColor(s.RGBA(255, 255, 255, 0.3)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+						ui.Icon(icon("play")).Style(s.Width(24), s.Height(24), s.TextColor(onVideo))
+					})
+				})
+				ui.Row().Style(s.Position(s.Absolute), s.Left(0), s.Right(0), s.Bottom(0), s.Padding(48, endPad, endPad, endPad), s.Gap(12), s.Align(s.End), ui.GradientFill(&endShade)).Children(func() {
+					ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(3)).Children(func() {
+						ui.Text(x.Title).Style(s.FontSize(18), s.FontWeight(s.Bold), s.LetterSpacing(-0.2), s.MaxLines(2), s.LineHeight(1.2))
+						ui.Text(x.Item.DisplayTitle()+" · "+itoa(x.Done)+"/"+itoa(x.Total)).Style(s.FontSize(12.5), s.TextColor(s.RGBA(255, 255, 255, 0.78)), oneLine)
+					})
+					if x.Length != "" {
+						ui.Text(x.Length).Style(s.Padding(2, 6), s.Radius(6), s.Background(s.RGBA(0, 0, 0, 0.75)), s.FontSize(12), s.FontWeight(s.Semibold), s.FontFeatures("tnum"), s.NoShrink(true))
+					}
+				})
+			})
+		})
+		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
+			ui.DynamicOn(next.Get, func(x following) {
 				if !x.ok {
-					ui.Text("C'est fini").Style(s.FontSize(15), s.FontWeight(s.Semibold))
-					ui.Text("Plus rien à suivre dans ce space.").Style(muted, small)
 					return
 				}
-				title := "Vidéo suivante"
-				if x.other {
-					title = "Playlist terminée. Ensuite :"
+				label := "Lire la suivante"
+				if !x.here {
+					label = "Ouvrir dans le navigateur"
 				}
-				ui.Text(title).Style(s.FontSize(12), s.FontWeight(s.Semibold), muted)
-				ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
-					ui.Box().Style(s.Width(112), s.Height(63), s.Radius(endRadius-endPad), s.Background(thumbBg), s.Overflow(s.Clip), s.NoShrink(true)).Children(func() {
-						if x.Thumb != "" {
-							netimage.Image(x.Thumb, netimage.Options{MaxSide: 320}).Style(fill)
-						}
-					})
-					ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(3)).Children(func() {
-						ui.Text(x.Title).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.MaxLines(2), s.LineHeight(1.3))
-						meta := x.Item.DisplayTitle()
-						if x.Length != "" {
-							meta += " · " + x.Length
-						}
-						ui.Text(meta).Style(muted, small, oneLine)
-						where := "Sur le Mac"
-						if !x.here {
-							where = "Pas sur le Mac : s'ouvre dans le navigateur"
-						}
-						ui.Text(where).Style(muted, small)
-					})
-				})
+				ui.Button(label).Style(capsule, s.Background(onVideo), s.TextColor(s.Hex("#1d1d1f")), s.Hover(s.Background(s.RGBA(255, 255, 255, 0.85)))).OnClick(func() { a.playAfter(p, x.nextUp) })
 			})
-			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-				ui.DynamicOn(func() following { return next.Get() }, func(x following) {
-					if !x.ok {
-						return
-					}
-					label := "Lire la suivante"
-					if !x.here {
-						label = "Ouvrir dans le navigateur"
-					}
-					ui.PrimaryButton(label).Style(capsule).OnClick(func() { a.playAfter(p, x.nextUp) })
-				})
-				ui.Button("Rejouer").Style(softCapsule).OnClick(p.replay)
-				ui.Button("Fermer").Style(softCapsule).OnClick(func() { a.closePlayer() })
-			})
-			note(func() string {
-				switch {
-				case !a.settings.Get().TrashFinished:
-					return ""
-				case p.finished.Get():
-					return "Cette vidéo ira dans la Corbeille quand tu la quitteras. La rejouer la garde."
-				}
-				return "Cette vidéo reste sur le Mac : sa fin n'a pas été lue."
-			}, false)
+			ui.Button("Rejouer").Style(endCapsule).OnClick(p.replay)
+			ui.Button("Fermer").Style(endCapsule).OnClick(func() { a.closePlayer() })
 		})
+		ui.Text(func() string {
+			switch {
+			case !a.settings.Get().TrashFinished:
+				return ""
+			case p.finished.Get():
+				return "La vidéo terminée ira dans la Corbeille, sauf si tu la rejoues."
+			}
+			return "La vidéo terminée reste sur le Mac : sa fin n'a pas été lue."
+		}).Style(small, s.TextColor(s.RGBA(255, 255, 255, 0.7)), oneLine).Hidden(func() bool { return !a.settings.Get().TrashFinished })
 	})
 }
 

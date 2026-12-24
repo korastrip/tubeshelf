@@ -157,7 +157,7 @@ func (a *app) playerSettings() {
 			}
 		})
 		settingRow("Lire les vidéos du Mac", "Dans la fenêtre de TubeShelf, ou dans une fenêtre à part", func() {
-			ui.Box().Style(s.Width(240), s.NoShrink(true)).Children(func() {
+			ui.Box().Style(s.Width(280), s.NoShrink(true)).Children(func() {
 				ui.Segmented(place, "Intégré", "Nouvelle fenêtre").FillEqually().Label("Lire les vidéos du Mac")
 			})
 		})
@@ -184,7 +184,7 @@ func (a *app) aheadSettings() {
 				a.changeSettings(func(st *settings) { st.Ahead = v })
 			}
 		})
-		settingRow("Télécharger d'avance", "Les prochaines vidéos YouTube à suivre, une à la fois. Cela ne supprime jamais rien.", func() {
+		settingRow("Télécharger d'avance", "Les prochaines vidéos YouTube à suivre, une à la fois. Ne supprime jamais rien.", func() {
 			settingSwitch(ahead, "Télécharger d'avance")
 		})
 
