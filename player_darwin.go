@@ -195,6 +195,11 @@ func (e *avEngine) Seek(pos float64) {
 	})
 }
 
+// SeekNear lets AVFoundation take the frame it reads the fastest.
+func (e *avEngine) SeekNear(pos float64) {
+	withPool(func() { e.player.Send(objcSel("seekToTime:"), cmSeconds(pos)) })
+}
+
 // SetRate changes the speed, without playing a video paused.
 func (e *avEngine) SetRate(rate float64) {
 	e.rate = float32(rate)

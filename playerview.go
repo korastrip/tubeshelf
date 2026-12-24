@@ -277,7 +277,7 @@ func (a *app) playerEnd(c *ui.Context, p *player) {
 func (a *app) playerBar(p *player) {
 	ui.Watch(p.at.Get, func(v, _ float64) {
 		if v != p.pos.Peek() {
-			p.seek(v)
+			p.drag(v, time.Now())
 		}
 	})
 	ui.Row().Style(s.Width(s.Fill), s.Gap(10), s.Align(s.Center), s.Padding(0, 6)).Children(func() {

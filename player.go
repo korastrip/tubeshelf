@@ -30,6 +30,11 @@ const (
 	// endRoom is how close to its end a video that stopped is at its end,
 	// in seconds: the last frame starts a little before it.
 	endRoom = 0.5
+	// roughEvery is how often the video follows the time bar while it is
+	// dragged, and settleAfter how long after its last move it goes to the
+	// exact time.
+	roughEvery  = 100 * time.Millisecond
+	settleAfter = 200 * time.Millisecond
 	// playerWidth is how wide the player's own window opens.
 	playerWidth = 960
 )
@@ -51,6 +56,8 @@ type videoEngine interface {
 	Play()
 	Pause()
 	Seek(pos float64)
+	// SeekNear goes to a frame around a time, sooner than Seek does.
+	SeekNear(pos float64)
 	SetRate(rate float64)
 	SetVolume(v float64)
 	// Subtitles names the subtitle tracks, and tells the one shown, -1
@@ -81,6 +88,8 @@ type player struct {
 	sub                 *ui.Signal[int]
 	seekTo              float64 // where a seek under way goes, -1 for none
 	seekUntil           time.Time
+	settle              bool // the time bar is dragged: seekTo is yet to be reached exactly
+	roughAt, settleAt   time.Time
 	watch               endWatch
 	finished            *ui.Signal[bool] // played into its end, and not taken back since
 	stop                chan struct{}
@@ -269,6 +278,15 @@ func (a *app) tickPlayer(p *player, st videoState, now time.Time) {
 		p.eng.Play()
 		return
 	}
+	if p.settle {
+		if now.Before(p.settleAt) {
+			return
+		}
+		p.settle = false
+		p.seekUntil = now.Add(2 * time.Second)
+		p.eng.Seek(p.seekTo)
+		return
+	}
 	if p.seekTo >= 0 && (math.Abs(st.Pos-p.seekTo) < 1 || now.After(p.seekUntil)) {
 		p.seekTo = -1
 	}
@@ -302,22 +320,51 @@ func (p *player) show(pos float64) {
 
 // seek goes to a time of the video.
 func (p *player) seek(to float64) {
+	if to, ok := p.aim(to); ok {
+		p.settle = false
+		p.eng.Seek(to)
+		p.goOn()
+	}
+}
+
+// drag follows the time bar: near where it goes while it moves, then there
+// exactly, at a tick once it rests.
+func (p *player) drag(to float64, now time.Time) {
+	to, ok := p.aim(to)
+	if !ok {
+		return
+	}
+	p.settle, p.settleAt = true, now.Add(settleAfter)
+	if now.Sub(p.roughAt) >= roughEvery {
+		p.roughAt = now
+		p.eng.SeekNear(to)
+	}
+	p.goOn()
+}
+
+// goOn plays again a video that a seek takes back from its end.
+func (p *player) goOn() {
+	if p.ended.Peek() {
+		p.ended.Set(false)
+		p.finished.Set(false)
+		p.play()
+	}
+}
+
+// aim shows a time of the video as the one it is at, before a seek there.
+// It tells false when there is no going there.
+func (p *player) aim(to float64) (float64, bool) {
 	to = max(to, 0)
 	if dur := p.dur.Peek(); dur > 0 {
 		to = min(to, dur)
-		if p.ended.Peek() {
-			if to >= dur-endRoom {
-				return
-			}
-			p.ended.Set(false)
-			p.finished.Set(false)
-			defer p.play()
+		if p.ended.Peek() && to >= dur-endRoom {
+			return 0, false
 		}
 	}
 	p.seekTo, p.seekUntil = to, time.Now().Add(2*time.Second)
 	p.watch.jump()
 	p.show(to)
-	p.eng.Seek(to)
+	return to, true
 }
 
 // skip goes forward, or back, by seconds.

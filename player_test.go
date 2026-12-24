@@ -21,13 +21,16 @@ type fakeEngine struct {
 	subs   []string
 	sub    int
 	closed bool
+	exact  int // seeks to a time exactly
+	near   int // and around one
 }
 
 func (e *fakeEngine) Stage() ui.PlatformView     { return nil }
 func (e *fakeEngine) State() videoState          { return e.st }
 func (e *fakeEngine) Play()                      { e.st.Playing = true }
 func (e *fakeEngine) Pause()                     { e.st.Playing = false }
-func (e *fakeEngine) Seek(pos float64)           { e.st.Pos = pos }
+func (e *fakeEngine) Seek(pos float64)           { e.st.Pos, e.exact = pos, e.exact+1 }
+func (e *fakeEngine) SeekNear(pos float64)       { e.st.Pos, e.near = max(pos-3, 0), e.near+1 }
 func (e *fakeEngine) SetRate(r float64)          { e.rate = r }
 func (e *fakeEngine) SetVolume(v float64)        { e.volume = v }
 func (e *fakeEngine) Subtitles() ([]string, int) { return e.subs, e.sub }
@@ -470,5 +473,53 @@ func TestPlayerFails(t *testing.T) {
 	th.a.playLocal("i1", "v1", path)
 	if th.a.player.Peek() != nil || !slices.Equal(th.opened, []string{path, path}) || !th.on("v1") {
 		t.Errorf("opened %q", th.opened)
+	}
+}
+
+func TestDragSettles(t *testing.T) {
+	th := newTheater(t)
+	p := th.play("v1")
+	th.tick(2)
+	th.e.exact = 0
+	for i := range 20 { // 400 ms of moves
+		th.now = th.now.Add(20 * time.Millisecond)
+		p.drag(30+float64(i), th.now)
+	}
+	if th.e.exact != 0 || th.e.near < 2 || th.e.near > 5 {
+		t.Fatalf("while dragged: %d exact, %d near", th.e.exact, th.e.near)
+	}
+	if p.pos.Peek() != 49 {
+		t.Fatalf("shows %v", p.pos.Peek())
+	}
+	th.tick(0)
+	th.tick(0)
+	if th.e.exact != 1 || th.e.st.Pos != 49 || p.pos.Peek() != 49 || p.settle {
+		t.Fatalf("at rest: %d exact, at %v, shows %v", th.e.exact, th.e.st.Pos, p.pos.Peek())
+	}
+}
+
+func TestSeekEndsDrag(t *testing.T) {
+	th := newTheater(t)
+	p := th.play("v1")
+	th.tick(1)
+	p.drag(50, th.now)
+	p.skip(10)
+	th.e.exact = 0
+	th.tick(1)
+	if th.e.exact != 0 || p.pos.Peek() < 60 {
+		t.Fatalf("%d exact, shows %v", th.e.exact, p.pos.Peek())
+	}
+}
+
+func TestDragFromEnd(t *testing.T) {
+	th := newTheater(t)
+	p := th.play("v1")
+	th.tick(101)
+	if !p.ended.Peek() {
+		t.Fatal("not ended")
+	}
+	p.drag(40, th.now)
+	if p.ended.Peek() || p.finished.Peek() || !th.e.st.Playing {
+		t.Fatal("dragging back from the end does not play")
 	}
 }
