@@ -51,6 +51,14 @@ var iconPaths = map[string]string{
 	"lab":        `<path d="m8 9-4 3 4 3M16 9l4 3-4 3M14 5l-4 14"/>`,
 	"dot":        `<circle cx="12" cy="12" r="3"/>`,
 	"moon":       `<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>`,
+	"pause":      `<path d="M8 5v14M16 5v14"/>`,
+	"back10":     `<path d="M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5"/><path d="M9 10v5M12 11.5a1.5 1.5 0 0 1 3 0v2a1.5 1.5 0 0 1-3 0z"/>`,
+	"ahead10":    `<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8M21 3v5h-5"/><path d="M9 10v5M12 11.5a1.5 1.5 0 0 1 3 0v2a1.5 1.5 0 0 1-3 0z"/>`,
+	"volume":     `<path d="M11 5 6.5 9H3v6h3.5l4.5 4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18.5 6a9 9 0 0 1 0 12"/>`,
+	"mute":       `<path d="M11 5 6.5 9H3v6h3.5l4.5 4z"/><path d="m16 9.5 5 5M21 9.5l-5 5"/>`,
+	"subtitles":  `<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 12h4M14 12h3M7 15.5h6M16 15.5h1"/>`,
+	"float":      `<path d="M21 11V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5"/><rect x="13" y="14" width="8" height="6" rx="1.5"/>`,
+	"expand":     `<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>`,
 	"bell":       `<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>`,
 }
 

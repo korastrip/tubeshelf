@@ -5,24 +5,22 @@ package main
 import (
 	"errors"
 	"fmt"
-	"math"
 	"os"
 	"runtime"
 	"sync"
-	"time"
+	"unsafe"
 
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
 
-	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/ui"
+	// It has the windows show views of the platform (ui.NativeView).
+	_ "github.com/egoist/mygo/native"
 )
 
-// The player is a window of its own with AVKit's AVPlayerView, as
-// QuickTime Player's: play and pause, the timeline, the volume, the speed,
-// full screen and Picture in Picture. It is made through the Objective-C
-// runtime with purego, as MyGo's plugins do. A goroutine reads where the
-// video is a few times a second, on the main thread; closing the window
-// stops it and frees the player.
+// The Mac's side of the player: AVFoundation's AVPlayer, whose layer a
+// view of the window shows under what MyGo draws, the controls. It is made
+// through the Objective-C runtime with purego, as MyGo's plugins do.
 
 const (
 	avKitPath        = "/System/Library/Frameworks/AVKit.framework/AVKit"
@@ -30,27 +28,11 @@ const (
 	appKitPath       = "/System/Library/Frameworks/AppKit.framework/AppKit"
 	libObjCPath      = "/usr/lib/libobjc.A.dylib"
 
-	nsWindowStyleMask             = 1 | 2 | 4 | 8 // titled, closable, miniaturizable, resizable
-	nsBackingStoreBuffered        = 2
-	nsFullScreenPrimary           = 1 << 7
-	nsWindowTabbingModeDisallowed = 2
-	avControlsStyleFloating       = 2
-	avItemReady                   = 1
-	avItemFailed                  = 2
-
-	// playerWidth is the width the window opens at, its height following
-	// the video's shape.
-	playerWidth = 960
-	// playerTick is how often the player tells where the video is.
-	playerTick = 250 * time.Millisecond
+	avItemReady  = 1
+	avItemFailed = 2
 )
 
-type nsPoint struct{ X, Y float64 }
 type nsSize struct{ Width, Height float64 }
-type nsRect struct {
-	Origin nsPoint
-	Size   nsSize
-}
 
 // cmTime is Core Media's CMTime.
 type cmTime struct {
@@ -70,52 +52,43 @@ func (t cmTime) seconds() float64 {
 
 func cmSeconds(s float64) cmTime { return cmTime{Value: int64(s * 600), Timescale: 600, Flags: 1} }
 
-// playerOptions are what the player plays, and what it tells. The
-// functions run on the main thread.
-type playerOptions struct {
-	Path, Title string
-	// Start is where to start, in seconds.
-	Start float64
-	// OnTick tells where the video is, and how long it is, while the
-	// window is open.
-	OnTick func(pos, dur float64)
-	// OnClose tells where the video was as the window closed.
-	OnClose func(pos, dur float64)
-	// OnFail tells that AVFoundation could not read the file: the window
-	// is closed.
-	OnFail func()
+// avEngine plays a file. Main thread only.
+type avEngine struct {
+	player, item objc.ID
+	rate         float32
+	closed       bool
 }
 
-type nativePlayer struct {
-	o                    playerOptions
-	win, player, item    objc.ID
-	ready, sized, failed bool
-	stop                 chan struct{}
-}
+// nativeVideo is the view showing the video. There is one, which goes from
+// a window to the other: a window keeps the views it showed until it closes.
+type nativeVideo struct{ view, layer, pip objc.ID }
+
+func (v *nativeVideo) NativeView() uintptr { return uintptr(v.view) }
 
 var (
-	playerOnce sync.Once
-	playerErr  error
-	poolPush   uintptr
-	poolPop    uintptr
-	// players are the windows open, by window. Main thread only.
-	players = map[objc.ID]*nativePlayer{}
-	// playerDelegate closes the players as their windows close.
-	playerDelegate objc.ID
+	playerOnce  sync.Once
+	playerErr   error
+	poolPush    uintptr
+	poolPop     uintptr
+	legible     objc.ID // AVMediaCharacteristicLegible
+	nativeStage *nativeVideo
 )
 
 func objcSel(name string) objc.SEL { return objc.RegisterName(name) }
 
 func objcClass(name string) objc.ID { return objc.ID(objc.GetClass(name)) }
 
-// loadPlayer loads AVKit and registers the windows' delegate, once.
+// loadPlayer loads AVKit and makes the view, once.
 func loadPlayer() error {
 	playerOnce.Do(func() {
-		for _, path := range []string{appKitPath, avFoundationPath, avKitPath} {
-			if _, err := purego.Dlopen(path, purego.RTLD_LAZY|purego.RTLD_GLOBAL); err != nil {
+		var avf uintptr
+		for _, path := range []string{appKitPath, avKitPath, avFoundationPath} {
+			lib, err := purego.Dlopen(path, purego.RTLD_LAZY|purego.RTLD_GLOBAL)
+			if err != nil {
 				playerErr = fmt.Errorf("player: %w", err)
 				return
 			}
+			avf = lib
 		}
 		objcLib, err := purego.Dlopen(libObjCPath, purego.RTLD_LAZY|purego.RTLD_GLOBAL)
 		if err != nil {
@@ -124,22 +97,26 @@ func loadPlayer() error {
 		}
 		poolPush, _ = purego.Dlsym(objcLib, "objc_autoreleasePoolPush")
 		poolPop, _ = purego.Dlsym(objcLib, "objc_autoreleasePoolPop")
-		if poolPush == 0 || poolPop == 0 || objcClass("AVPlayerView") == 0 || objcClass("AVPlayer") == 0 {
-			playerErr = fmt.Errorf("player: AVKit missing: %w", errors.ErrUnsupported)
+		if poolPush == 0 || poolPop == 0 || objcClass("AVPlayerLayer") == 0 || objcClass("AVPlayer") == 0 {
+			playerErr = fmt.Errorf("player: AVFoundation missing: %w", errors.ErrUnsupported)
 			return
 		}
-		class, err := objc.RegisterClass("TubeShelfPlayerDelegate", objc.GetClass("NSObject"), nil, nil, []objc.MethodDef{
-			{Cmd: objcSel("windowWillClose:"), Fn: func(_ objc.ID, _ objc.SEL, note objc.ID) {
-				if p := players[note.Send(objcSel("object"))]; p != nil {
-					p.close()
-				}
-			}},
+		if sym, err := purego.Dlsym(avf, "AVMediaCharacteristicLegible"); err == nil {
+			legible = **(**objc.ID)(unsafe.Pointer(&sym))
+		}
+		withPool(func() {
+			v := &nativeVideo{}
+			v.layer = objcClass("AVPlayerLayer").Send(objcSel("new"))
+			black := objcClass("NSColor").Send(objcSel("blackColor")).Send(objcSel("CGColor"))
+			v.layer.Send(objcSel("setBackgroundColor:"), black)
+			v.view = objcClass("NSView").Send(objcSel("new"))
+			v.view.Send(objcSel("setLayer:"), v.layer)
+			v.view.Send(objcSel("setWantsLayer:"), true)
+			if pip := objcClass("AVPictureInPictureController"); pip != 0 && objc.Send[bool](pip, objcSel("isPictureInPictureSupported")) {
+				v.pip = pip.Send(objcSel("alloc")).Send(objcSel("initWithPlayerLayer:"), v.layer)
+			}
+			nativeStage = v
 		})
-		if err != nil {
-			playerErr = fmt.Errorf("player: %w", err)
-			return
-		}
-		playerDelegate = objc.ID(class).Send(objcSel("new"))
 	})
 	return playerErr
 }
@@ -158,162 +135,160 @@ func nsString(s string) objc.ID {
 	return objcClass("NSString").Send(objcSel("stringWithUTF8String:"), &b[0])
 }
 
-// focusPlayer brings the window playing path to the front, if one does.
-// Main thread only.
-func focusPlayer(path string) bool {
-	for win, p := range players {
-		if p.o.Path == path {
-			withPool(func() { win.Send(objcSel("makeKeyAndOrderFront:"), objc.ID(0)) })
-			return true
-		}
-	}
-	return false
-}
-
-// openPlayer opens a window playing a video. Main thread only.
-func openPlayer(o playerOptions) error {
-	if _, err := os.Stat(o.Path); err != nil {
-		return err
+// openEngine reads a video, which plays once asked to.
+var openEngine = func(path string) (videoEngine, error) {
+	if _, err := os.Stat(path); err != nil {
+		return nil, err
 	}
 	if err := loadPlayer(); err != nil {
-		return err
+		return nil, err
 	}
-	p := &nativePlayer{o: o, stop: make(chan struct{})}
+	e := &avEngine{rate: 1}
 	withPool(func() {
-		url := objcClass("NSURL").Send(objcSel("fileURLWithPath:"), nsString(o.Path))
-		p.item = objcClass("AVPlayerItem").Send(objcSel("playerItemWithURL:"), url)
-		p.player = objcClass("AVPlayer").Send(objcSel("alloc")).Send(objcSel("initWithPlayerItem:"), p.item)
-		frame := nsRect{Size: nsSize{playerWidth, playerWidth * 9 / 16}}
-
-		view := objcClass("AVPlayerView").Send(objcSel("alloc")).Send(objcSel("initWithFrame:"), frame)
-		view.Send(objcSel("setControlsStyle:"), avControlsStyleFloating)
-		view.Send(objcSel("setShowsFullScreenToggleButton:"), true)
-		if objc.Send[bool](view, objcSel("respondsToSelector:"), objcSel("setAllowsPictureInPicturePlayback:")) {
-			view.Send(objcSel("setAllowsPictureInPicturePlayback:"), true)
-		}
-		view.Send(objcSel("setPlayer:"), p.player)
-
-		p.win = objcClass("NSWindow").Send(objcSel("alloc")).Send(objcSel("initWithContentRect:styleMask:backing:defer:"),
-			frame, uint(nsWindowStyleMask), uint(nsBackingStoreBuffered), false)
-		p.win.Send(objcSel("setReleasedWhenClosed:"), false)
-		p.win.Send(objcSel("setTitle:"), nsString(o.Title))
-		p.win.Send(objcSel("setRepresentedURL:"), url)
-		p.win.Send(objcSel("setTabbingMode:"), nsWindowTabbingModeDisallowed)
-		p.win.Send(objcSel("setCollectionBehavior:"), uint(nsFullScreenPrimary))
-		p.win.Send(objcSel("setBackgroundColor:"), objcClass("NSColor").Send(objcSel("blackColor")))
-		p.win.Send(objcSel("setContentMinSize:"), nsSize{320, 180})
-		p.win.Send(objcSel("setContentView:"), view)
-		view.Send(objcSel("release"))
-		p.win.Send(objcSel("setDelegate:"), playerDelegate)
-		p.win.Send(objcSel("center"))
-		p.win.Send(objcSel("makeKeyAndOrderFront:"), objc.ID(0))
-		p.win.Send(objcSel("makeFirstResponder:"), view)
-		if o.Start <= 0 {
-			p.player.Send(objcSel("play"))
-		}
+		url := objcClass("NSURL").Send(objcSel("fileURLWithPath:"), nsString(path))
+		e.item = objcClass("AVPlayerItem").Send(objcSel("playerItemWithURL:"), url).Send(objcSel("retain"))
+		e.player = objcClass("AVPlayer").Send(objcSel("alloc")).Send(objcSel("initWithPlayerItem:"), e.item)
+		nativeStage.layer.Send(objcSel("setPlayer:"), e.player)
 	})
-	players[p.win] = p
-	go func() {
-		t := time.NewTicker(playerTick)
-		defer t.Stop()
-		for {
-			select {
-			case <-p.stop:
-				return
-			case <-t.C:
-				mygo.RunOnMain(p.tick)
-			}
-		}
-	}()
-	return nil
+	return e, nil
 }
 
-// tick reads where the video is: once the file is read, it goes to where
-// it starts and gives the window the video's shape. Main thread.
-func (p *nativePlayer) tick() {
-	if players[p.win] != p {
-		return
-	}
-	var pos, dur float64
-	failed := false
+func (e *avEngine) Stage() ui.PlatformView { return nativeStage }
+
+func (e *avEngine) State() videoState {
+	var st videoState
 	withPool(func() {
-		switch objc.Send[int](p.item, objcSel("status")) {
+		switch objc.Send[int](e.item, objcSel("status")) {
 		case avItemFailed:
-			failed = true
+			st.Failed = true
 			return
 		case avItemReady:
-			if !p.ready {
-				p.ready = true
-				if p.o.Start > 0 {
-					zero := cmTime{Timescale: 1, Flags: 1}
-					p.player.Send(objcSel("seekToTime:toleranceBefore:toleranceAfter:"), cmSeconds(p.o.Start), zero, zero)
-					p.player.Send(objcSel("play"))
-				}
-			}
+			st.Ready = true
 		}
-		if !p.sized {
-			if size := objc.Send[nsSize](p.item, objcSel("presentationSize")); size.Width > 0 && size.Height > 0 {
-				p.sized = true
-				p.fit(size)
-			}
-		}
-		pos = objc.Send[cmTime](p.player, objcSel("currentTime")).seconds()
-		dur = objc.Send[cmTime](p.item, objcSel("duration")).seconds()
+		st.Playing = objc.Send[float32](e.player, objcSel("rate")) != 0
+		st.Pos = objc.Send[cmTime](e.player, objcSel("currentTime")).seconds()
+		st.Dur = objc.Send[cmTime](e.item, objcSel("duration")).seconds()
+		size := objc.Send[nsSize](e.item, objcSel("presentationSize"))
+		st.Width, st.Height = size.Width, size.Height
 	})
-	if failed {
-		p.failed = true
-		p.win.Send(objcSel("close"))
-		if p.o.OnFail != nil {
-			p.o.OnFail()
-		}
-		return
-	}
-	if p.ready && p.o.OnTick != nil {
-		p.o.OnTick(pos, dur)
-	}
+	return st
 }
 
-// fit gives the window the video's shape, as wide as it opened, within
-// the screen.
-func (p *nativePlayer) fit(size nsSize) {
-	w := float64(playerWidth)
-	h := w * size.Height / size.Width
-	if screen := p.win.Send(objcSel("screen")); screen != 0 {
-		vis := objc.Send[nsRect](screen, objcSel("visibleFrame")).Size
-		if k := math.Min(vis.Width*0.9/w, (vis.Height*0.9-28)/h); k < 1 {
-			w, h = w*k, h*k
-		}
-	}
-	p.win.Send(objcSel("setContentAspectRatio:"), size)
-	if objc.Send[uint](p.win, objcSel("styleMask"))&(1<<14) == 0 { // not full screen
-		p.win.Send(objcSel("setContentSize:"), nsSize{math.Round(w), math.Round(h)})
-		p.win.Send(objcSel("center"))
-	}
+func (e *avEngine) Play() {
+	withPool(func() { e.player.Send(objcSel("setRate:"), e.rate) })
 }
 
-// close stops the video and frees the player, as its window closes.
-func (p *nativePlayer) close() {
-	if players[p.win] != p {
-		return
-	}
-	delete(players, p.win)
-	close(p.stop)
-	var pos, dur float64
+func (e *avEngine) Pause() {
+	withPool(func() { e.player.Send(objcSel("pause")) })
+}
+
+func (e *avEngine) Seek(pos float64) {
 	withPool(func() {
-		pos = objc.Send[cmTime](p.player, objcSel("currentTime")).seconds()
-		dur = objc.Send[cmTime](p.item, objcSel("duration")).seconds()
-		p.player.Send(objcSel("pause"))
-		if view := p.win.Send(objcSel("contentView")); view != 0 {
-			view.Send(objcSel("setPlayer:"), objc.ID(0))
-		}
-		p.player.Send(objcSel("replaceCurrentItemWithPlayerItem:"), objc.ID(0))
-		p.player.Send(objcSel("release"))
-		p.win.Send(objcSel("setDelegate:"), objc.ID(0))
+		zero := cmTime{Timescale: 1, Flags: 1}
+		e.player.Send(objcSel("seekToTime:toleranceBefore:toleranceAfter:"), cmSeconds(pos), zero, zero)
 	})
-	// The window is closing: it goes once AppKit is done with it.
-	win := p.win
-	go mygo.RunOnMain(func() { withPool(func() { win.Send(objcSel("release")) }) })
-	if p.o.OnClose != nil && !p.failed && p.ready {
-		p.o.OnClose(pos, dur)
+}
+
+// SetRate changes the speed, without playing a video paused.
+func (e *avEngine) SetRate(rate float64) {
+	e.rate = float32(rate)
+	withPool(func() {
+		// Picture in Picture's own play button takes the default rate.
+		e.player.Send(objcSel("setDefaultRate:"), e.rate)
+		if objc.Send[float32](e.player, objcSel("rate")) != 0 {
+			e.player.Send(objcSel("setRate:"), e.rate)
+		}
+	})
+}
+
+func (e *avEngine) SetVolume(v float64) {
+	withPool(func() { e.player.Send(objcSel("setVolume:"), float32(v)) })
+}
+
+// subtitles are the file's subtitle tracks, and their group.
+func (e *avEngine) subtitles() (group, options objc.ID, n int) {
+	if legible == 0 {
+		return
 	}
+	asset := e.item.Send(objcSel("asset"))
+	if group = asset.Send(objcSel("mediaSelectionGroupForMediaCharacteristic:"), legible); group != 0 {
+		options = group.Send(objcSel("options"))
+		n = objc.Send[int](options, objcSel("count"))
+	}
+	return
+}
+
+// Subtitles names the subtitle tracks, and tells the one shown, -1 for none.
+func (e *avEngine) Subtitles() (names []string, shown int) {
+	shown = -1
+	withPool(func() {
+		group, options, n := e.subtitles()
+		if n == 0 {
+			return
+		}
+		cur := e.item.Send(objcSel("currentMediaSelection")).Send(objcSel("selectedMediaOptionInMediaSelectionGroup:"), group)
+		for i := range n {
+			o := options.Send(objcSel("objectAtIndex:"), i)
+			names = append(names, goString(o.Send(objcSel("displayName"))))
+			if cur != 0 && objc.Send[bool](o, objcSel("isEqual:"), cur) {
+				shown = i
+			}
+		}
+	})
+	return
+}
+
+func (e *avEngine) ShowSubtitles(i int) {
+	withPool(func() {
+		group, options, n := e.subtitles()
+		if n == 0 {
+			return
+		}
+		var o objc.ID
+		if i >= 0 && i < n {
+			o = options.Send(objcSel("objectAtIndex:"), i)
+		}
+		e.item.Send(objcSel("selectMediaOption:inMediaSelectionGroup:"), o, group)
+	})
+}
+
+func (e *avEngine) CanFloat() bool { return nativeStage.pip != 0 }
+
+// Float puts the video in a small window over the others, Picture in
+// Picture, or back.
+func (e *avEngine) Float() {
+	withPool(func() {
+		if objc.Send[bool](nativeStage.pip, objcSel("isPictureInPictureActive")) {
+			nativeStage.pip.Send(objcSel("stopPictureInPicture"))
+		} else {
+			nativeStage.pip.Send(objcSel("startPictureInPicture"))
+		}
+	})
+}
+
+func (e *avEngine) Close() {
+	if e.closed {
+		return
+	}
+	e.closed = true
+	withPool(func() {
+		e.player.Send(objcSel("pause"))
+		// The next video's player may be there already.
+		if nativeStage.layer.Send(objcSel("player")) == e.player {
+			if nativeStage.pip != 0 && objc.Send[bool](nativeStage.pip, objcSel("isPictureInPictureActive")) {
+				nativeStage.pip.Send(objcSel("stopPictureInPicture"))
+			}
+			nativeStage.layer.Send(objcSel("setPlayer:"), objc.ID(0))
+		}
+		e.player.Send(objcSel("replaceCurrentItemWithPlayerItem:"), objc.ID(0))
+		e.player.Send(objcSel("release"))
+		e.item.Send(objcSel("release"))
+	})
+}
+
+func goString(s objc.ID) string {
+	if s == 0 {
+		return ""
+	}
+	return objc.Send[string](s, objcSel("UTF8String"))
 }

@@ -5,84 +5,37 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
-	"time"
 )
 
-// Playing a downloaded video in the app's player: it starts where the
-// user stopped, and the video is checked once most of it was played. When
-// the player cannot play it, the Mac's player does.
+// What playing a video leaves behind: its check, and where it stopped.
 
-const (
-	// watchedShare is how much of a video must be played for it to be
-	// checked.
-	watchedShare = 0.9
-	// keepEvery is how often the position is written while a video plays.
-	keepEvery = 5 * time.Second
-)
-
-// playLocal plays a downloaded video in the app's player, or in the
-// Mac's when it cannot.
-func (a *app) playLocal(videoID, path string) {
-	if focusPlayer(path) {
-		return
-	}
-	title := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-	if v, ok := a.local.Peek()[videoID]; ok && v.Title != "" {
-		title = v.Title
-	}
-	checked := false
-	var kept time.Time
-	err := openPlayer(playerOptions{
-		Path:  path,
-		Title: title,
-		Start: a.positions()[videoID],
-		OnTick: func(pos, dur float64) {
-			if time.Since(kept) >= keepEvery {
-				kept = time.Now()
-				a.keepPosition(videoID, pos, dur)
-			}
-			if !checked && dur > 0 && pos >= dur*watchedShare {
-				checked = true
-				// Through the window's view, which shows the check; without
-				// the window, the library alone changes.
-				if a.c != nil && a.win != nil && !a.win.IsDestroyed() {
-					a.c.Post(func() { a.markWatched(videoID) })
-				} else {
-					a.markWatched(videoID)
-				}
-			}
-		},
-		OnClose: func(pos, dur float64) { a.keepPosition(videoID, pos, dur) },
-		OnFail:  func() { openExternal(path) },
-	})
-	if err != nil {
-		openExternal(path)
-	}
-}
-
-// markWatched checks a video played to its end, as its check does, in
-// the playlist of the space shown that has it, unless it is checked.
-func (a *app) markWatched(videoID string) {
-	a.sync()
+// itemOf is the playlist of the space shown that has a video: the one it
+// was downloaded from, else the first that has it.
+func (a *app) itemOf(videoID string) string {
 	sp := a.sp()
 	if sp == nil {
-		return
+		return ""
 	}
 	itemID := ""
 	for _, it := range sp.Items {
-		t := sp.Tracks[it.ID]
-		if t == nil || !t.hasVideo(videoID) {
+		if t := sp.Tracks[it.ID]; t == nil || !t.hasVideo(videoID) {
 			continue
 		}
 		if itemID == "" || it.YTID == a.local.Peek()[videoID].Playlist {
 			itemID = it.ID
 		}
 	}
-	if itemID == "" || sp.checked(itemID, videoID) {
+	return itemID
+}
+
+// markWatched checks a video played to its end, as its check does, in the
+// playlist it plays from, unless it is checked.
+func (a *app) markWatched(spaceID, itemID, videoID string) {
+	a.sync()
+	if sp := a.lib.space(spaceID); sp == nil || sp.item(itemID) == nil || sp.checked(itemID, videoID) {
 		return
 	}
-	a.toggleWatched(itemID, videoID)
+	a.toggleIn(spaceID, itemID, videoID)
 }
 
 func (t *Track) hasVideo(id string) bool {

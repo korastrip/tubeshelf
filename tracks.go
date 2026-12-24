@@ -320,9 +320,16 @@ func finishedLabel(kind string) string {
 }
 
 // toggleWatched checks a video, or unchecks it.
-func (a *app) toggleWatched(itemID, videoID string) {
+func (a *app) toggleWatched(itemID, videoID string) { a.toggleIn(a.lib.Active, itemID, videoID) }
+
+// toggleIn is toggleWatched in a space, shown or not.
+func (a *app) toggleIn(spaceID, itemID, videoID string) {
 	finished := ""
-	a.change(true, func(sp *Space) {
+	a.change(true, func(*Space) {
+		sp := a.lib.space(spaceID)
+		if sp == nil {
+			return
+		}
 		if it := sp.item(itemID); it != nil && sp.setWatched(itemID, []string{videoID}, !sp.checked(itemID, videoID), time.Now()) {
 			finished = finishedLabel(it.Kind)
 		}
@@ -357,7 +364,7 @@ func (a *app) toggleCourse(itemID, slug string) {
 // opens it on YouTube.
 func (a *app) openVideo(itemID, videoID string) {
 	if p, ok := a.peekLocal(videoID); ok {
-		a.playLocal(videoID, p)
+		a.playLocal(itemID, videoID, p)
 		return
 	}
 	a.openYouTube(itemID, videoID)

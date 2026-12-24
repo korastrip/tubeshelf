@@ -190,7 +190,7 @@ func (a *app) nextCard(x nextUp) {
 		Label(x.Title).
 		ContextMenu(func(m *ui.Menu) {
 			if p, ok := a.peekLocal(x.Key); ok && isYouTube(x.Item.Kind) {
-				m.Item("Lire depuis le Mac").OnClick(func() { a.playLocal(x.Key, p) })
+				m.Item("Lire depuis le Mac").OnClick(func() { a.playLocal(x.Item.ID, x.Key, p) })
 				m.Item("Ouvrir sur YouTube").OnClick(func() { a.openURL(x.URL) })
 			} else {
 				m.Item("Ouvrir").OnClick(open)

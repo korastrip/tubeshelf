@@ -120,6 +120,15 @@ type app struct {
 	aheadTried  map[string]bool
 	aheadFails  *ui.Signal[[]aheadFail]
 	noTray      bool // the menu bar has no icon of the app
+
+	// The video being played, what the next takes from it, and whether the
+	// player put its window in full screen.
+	player     *ui.Signal[*player]
+	prefs      playerPrefs
+	playerFull bool
+	// frontPlayer brings the player's window to the front, opening it with
+	// the app in the menu bar alone. Tests replace it.
+	frontPlayer func()
 }
 
 func newApp(path string) *app {
@@ -164,8 +173,11 @@ func newApp(path string) *app {
 		shortcutErr:   ui.NewSignal(""),
 		aheadTried:    map[string]bool{},
 		aheadFails:    ui.NewSignalFunc[[]aheadFail](nil, slices.Equal),
+		player:        ui.NewSignal[*player](nil),
+		prefs:         newPlayerPrefs(),
 	}
 	a.settings = ui.NewSignal(loadSettings(a.settingsPath()))
+	a.frontPlayer = a.showWindow
 	a.typing = ui.NewSignal(false)
 	a.toasts = ui.NewSignalFunc[[]toast](nil, nil)
 	a.shownMemo = ui.NewMemoFunc(a.shown, slices.Equal)

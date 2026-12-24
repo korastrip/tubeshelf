@@ -16,7 +16,7 @@ import (
 )
 
 // The Téléchargées page: the downloads under way, with how far along they
-// are, and the videos on the Mac, which open in the Mac's player. Its row in
+// are, and the videos on the Mac, which open in the player. Its row in
 // the sidebar shows only when there is one or the other.
 
 const navDownloads = "downloads"
@@ -381,13 +381,13 @@ func (a *app) groupView(id string, groups *ui.Memo[[]dlGroup]) {
 	})
 }
 
-// localRow is a video on the Mac: a click opens it in the Mac's player.
+// localRow is a video on the Mac: a click plays it.
 func (a *app) localRow(v localVideo) {
 	ui.Row().Style(s.Width(s.Fill), s.Gap(14), s.Padding(8, 10), s.Radius(innerRadius-10), s.Align(s.Center),
 		s.Cursor(s.CursorPointer), s.Hover(s.Background(hoverBg))).
-		Label(v.Title).Tooltip("Ouvrir dans le lecteur").OnClick(func() { a.playLocal(v.ID, v.Path) }).
+		Label(v.Title).Tooltip("Ouvrir dans le lecteur").OnClick(func() { a.playLocal("", v.ID, v.Path) }).
 		ContextMenu(func(m *ui.Menu) {
-			m.Item("Ouvrir dans le lecteur").OnClick(func() { a.playLocal(v.ID, v.Path) })
+			m.Item("Ouvrir dans le lecteur").OnClick(func() { a.playLocal("", v.ID, v.Path) })
 			m.Item("Afficher dans le Finder").OnClick(func() { revealLocal(v.Path) })
 			m.Separator()
 			m.Item("Placer dans la Corbeille").Danger().OnClick(func() { a.trashLocal([]string{v.ID}) })
@@ -402,7 +402,7 @@ func (a *app) localRow(v localVideo) {
 			ui.Icon(icon("folder")).Style(iconSm)
 		})
 		ui.Button("").Label("Lire").Tooltip("Ouvrir dans le lecteur").Style(miniBtn, muted, s.NoShrink(true)).
-			OnClick(func() { a.playLocal(v.ID, v.Path) }).Children(func() {
+			OnClick(func() { a.playLocal("", v.ID, v.Path) }).Children(func() {
 			ui.Icon(icon("play")).Style(iconSm)
 		})
 		ui.Button("").Label("Placer dans la Corbeille").Tooltip("Placer dans la Corbeille").Style(miniBtn, muted, s.NoShrink(true)).

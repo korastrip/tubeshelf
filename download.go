@@ -259,7 +259,7 @@ func (a *app) downloadVideo(itemID, videoID string) {
 			a.notify("alert", "Téléchargement raté : "+why, "YouTube", func() { a.openYouTube(itemID, videoID) })
 			return
 		}
-		a.notify("check", "Vidéo téléchargée", "Lire", func() { a.playLocal(videoID, path) })
+		a.notify("check", "Vidéo téléchargée", "Lire", func() { a.playLocal(itemID, videoID, path) })
 	})
 	if err != nil {
 		a.notify("alert", "Impossible de télécharger : "+err.Error(), "", nil)
@@ -331,7 +331,7 @@ func (a *app) downloadButton(itemID string, v Video) {
 	ui.Button("").Label(label).Tooltip(label).Style(miniBtn, muted, s.NoShrink(true)).
 		Disabled(busy).OnClick(func() {
 		if p, ok := a.peekLocal(v.ID); ok {
-			a.playLocal(v.ID, p)
+			a.playLocal(itemID, v.ID, p)
 			return
 		}
 		a.downloadVideo(itemID, v.ID)

@@ -26,15 +26,22 @@ func (a *app) view() {
 	// view is made.
 	a.c.Post(a.fetchMissing)
 	a.watchFile()
-	ui.Box().Style(fill).Children(func() {
+	playing := func() bool { return a.player.Get() != nil }
+	ui.Box().Style(fill).Hidden(playing).Children(func() {
 		ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Align(s.Stretch)).Children(func() {
 			ui.Column().Style(sidebarStyle).Material(glassPanel).Hidden(func() bool { return !a.sidebar.Get() }).Children(a.sidebarView)
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(a.mainView)
 		})
 	})
+	ui.DynamicOn(a.player.Get, func(p *player) {
+		if p != nil {
+			a.playerView(p)
+		}
+	})
 	a.toastLayer()
 	a.dialogs()
-	a.shortcuts()
+	// Under the player, the keys are its own.
+	ui.Show(playing, func() {}, a.shortcuts)
 }
 
 // dressWindow gives a window the app's themes, and its root the glass or

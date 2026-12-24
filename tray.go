@@ -182,6 +182,7 @@ func (a *app) showItem(id string) {
 	if it.Folder != "" {
 		nav = "f:" + it.Folder
 	}
+	a.closePlayer() // the player hides the page
 	a.goTo(nav)
 	a.selected.Set(id)
 	a.preview.Set(id)

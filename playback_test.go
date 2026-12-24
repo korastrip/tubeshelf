@@ -6,13 +6,13 @@ func TestMarkWatched(t *testing.T) {
 	a, saves := newTestApp(t)
 	withHistory(a)
 	// i1-v10 is not checked; i1-v0 is.
-	a.markWatched("i1-v10")
+	a.markWatched(a.lib.Active, a.itemOf("i1-v10"), "i1-v10")
 	if !a.sp().checked("i1", "i1-v10") || *saves != 1 {
 		t.Fatalf("not checked, %d saves", *saves)
 	}
 	// A video checked stays checked, without a save.
-	a.markWatched("i1-v0")
-	a.markWatched("unknown")
+	a.markWatched(a.lib.Active, a.itemOf("i1-v0"), "i1-v0")
+	a.markWatched(a.lib.Active, a.itemOf("unknown"), "unknown")
 	if !a.sp().checked("i1", "i1-v0") || *saves != 1 {
 		t.Fatalf("checked video changed, %d saves", *saves)
 	}
