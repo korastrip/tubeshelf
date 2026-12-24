@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/netimage"
 )
 
 // What shows over the video: a bar of controls floating at its bottom, its
@@ -22,6 +23,10 @@ const (
 	playerInset = 16 // from the window's edges
 	barPad      = 10
 	barRadius   = btnH/2 + barPad // around its round buttons
+
+	endPad    = 16
+	endRadius = capsuleH/2 + endPad // around its capsules
+	endBelow  = 96                  // the bar's room under the end's card
 )
 
 var (
@@ -30,6 +35,16 @@ var (
 	cover  = s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0))
 	clockS = s.Of(muted, s.FontSize(12), s.FontFeatures("tnum"), s.NoShrink(true), s.NoWrap(true))
 )
+
+// playerWindowView is the player in a window of its own.
+func (a *app) playerWindowView() {
+	dressWindow(ui.Current())
+	ui.DynamicOn(func() *player { return a.playerIn(true) }, func(p *player) {
+		if p != nil {
+			a.playerView(p)
+		}
+	})
+}
 
 // playerView fills its window with the video and its controls.
 func (a *app) playerView(p *player) {
@@ -68,6 +83,7 @@ func (a *app) playerView(p *player) {
 					}
 				})
 			})
+			ui.Show(p.ended, func() { a.playerEnd(p) })
 			a.playerTop(c, p, fades, hidden)
 			ui.Row().Style(s.Position(s.Absolute), s.Left(playerInset), s.Right(playerInset), s.Bottom(playerInset), s.Justify(s.Center), fades).
 				PassThrough(true).IgnoreInput(hidden).Children(func() {
@@ -134,11 +150,86 @@ func (a *app) playerTop(c *ui.Context, p *player, fades s.Attr, hidden func() bo
 		return s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Height(sideMargin+bandH),
 			s.Padding(sideMargin, playerInset, 0, bar.Get().Left+12), s.Gap(8), s.Align(s.Center))
 	}), fades).IgnoreInput(hidden).Children(func() {
-		ui.Button("").Label("Fermer le lecteur").Tooltip("Fermer le lecteur  esc").
-			Style(plainBtn, playerPane).KeepFocus().OnClick(func() { a.closePlayer() }).Children(func() {
-			ui.Icon(icon("back")).Style(iconMd)
-		})
+		if !p.own { // its own window has a close button
+			ui.Button("").Label("Fermer le lecteur").Tooltip("Fermer le lecteur  esc").
+				Style(plainBtn, playerPane).KeepFocus().OnClick(func() { a.closePlayer() }).Children(func() {
+				ui.Icon(icon("back")).Style(iconMd)
+			})
+		}
 		ui.Text(p.title).Style(playerPane, s.Height(btnH), s.Radius(btnH/2), s.Padding(7, 14), s.FontSize(bodySize), s.FontWeight(s.Semibold), oneLine)
+	})
+}
+
+// playerEnd is what shows once the video ended: the next one, which plays
+// when it is asked to only.
+func (a *app) playerEnd(p *player) {
+	type following struct {
+		nextUp
+		ok, here, other bool // there is one, on the Mac, of another item
+	}
+	next := ui.NewMemoFunc(func() following {
+		a.rev.Get()
+		sp := a.lib.space(p.space)
+		if sp == nil {
+			return following{}
+		}
+		x, ok := sp.nextAfter(p.item, p.id)
+		_, here := a.localPath(x.Key)
+		return following{x, ok, here && isYouTube(x.Item.Kind), p.item != "" && x.Item.ID != p.item}
+	}, func(x, y following) bool {
+		return x.Item.ID == y.Item.ID && x.Key == y.Key && x.ok == y.ok && x.here == y.here && x.other == y.other
+	})
+	ui.Column().Style(cover, s.Background(s.RGBA(0, 0, 0, 0.55)), s.Align(s.Center), s.Justify(s.Center), s.Padding(sideMargin+bandH, playerInset, endBelow, playerInset),
+		ui.Animate(&ui.Transition{Animation: ui.Snappy, Opacity: true}), s.Enter(s.Opacity(0))).PassThrough(true).Children(func() {
+		ui.Column().Style(playerPane, s.Width(s.Fill), s.MaxWidth(440), s.Radius(endRadius), s.Padding(endPad), s.Gap(14)).KeepFocus().
+			Label("Fin de la vidéo").Children(func() {
+			ui.DynamicOn(func() following { return next.Get() }, func(x following) {
+				if !x.ok {
+					ui.Text("C'est fini").Style(s.FontSize(15), s.FontWeight(s.Semibold))
+					ui.Text("Plus rien à suivre dans ce space.").Style(muted, small)
+					return
+				}
+				title := "Vidéo suivante"
+				if x.other {
+					title = "Playlist terminée. Ensuite :"
+				}
+				ui.Text(title).Style(s.FontSize(12), s.FontWeight(s.Semibold), muted)
+				ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
+					ui.Box().Style(s.Width(112), s.Height(63), s.Radius(endRadius-endPad), s.Background(thumbBg), s.Overflow(s.Clip), s.NoShrink(true)).Children(func() {
+						if x.Thumb != "" {
+							netimage.Image(x.Thumb, netimage.Options{MaxSide: 320}).Style(fill)
+						}
+					})
+					ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Gap(3)).Children(func() {
+						ui.Text(x.Title).Style(s.FontSize(14), s.FontWeight(s.Semibold), s.MaxLines(2), s.LineHeight(1.3))
+						meta := x.Item.DisplayTitle()
+						if x.Length != "" {
+							meta += " · " + x.Length
+						}
+						ui.Text(meta).Style(muted, small, oneLine)
+						where := "Sur le Mac"
+						if !x.here {
+							where = "Pas sur le Mac : s'ouvre dans le navigateur"
+						}
+						ui.Text(where).Style(muted, small)
+					})
+				})
+			})
+			ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
+				ui.DynamicOn(func() following { return next.Get() }, func(x following) {
+					if !x.ok {
+						return
+					}
+					label := "Lire la suivante"
+					if !x.here {
+						label = "Ouvrir dans le navigateur"
+					}
+					ui.PrimaryButton(label).Style(capsule).OnClick(func() { a.playAfter(p, x.nextUp) })
+				})
+				ui.Button("Rejouer").Style(softCapsule).OnClick(p.replay)
+				ui.Button("Fermer").Style(softCapsule).OnClick(func() { a.closePlayer() })
+			})
+		})
 	})
 }
 

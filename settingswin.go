@@ -43,7 +43,7 @@ func (a *app) openSettings() {
 	})
 }
 
-const settingsH = 730
+const settingsH = 830
 
 func (a *app) settingsView() {
 	c := ui.Current()
@@ -63,6 +63,7 @@ func (a *app) settingsView() {
 				note(a.settingsErr.Get, true)
 				a.generalSettings(c)
 				a.shortcutSettings()
+				a.playerSettings()
 				a.aheadSettings()
 			})
 		})
@@ -140,6 +141,24 @@ func (a *app) shortcutSettings() {
 			}
 			return "S'il ne réagit pas, une autre app l'utilise sans doute déjà : macOS ne le dit pas toujours. Choisis-en un autre."
 		}, false)
+	})
+}
+
+func (a *app) playerSettings() {
+	settingsCard("Lecteur", func() {
+		where := 0
+		if a.settings.Peek().PlayerWindow {
+			where = 1
+		}
+		place := ui.NewSignal(where)
+		ui.Watch(place.Get, func(v, _ int) {
+			a.changeSettings(func(st *settings) { st.PlayerWindow = v == 1 })
+		})
+		settingRow("Lire les vidéos du Mac", "Dans la fenêtre de TubeShelf, ou dans une fenêtre à part", func() {
+			ui.Box().Style(s.Width(240), s.NoShrink(true)).Children(func() {
+				ui.Segmented(place, "Intégré", "Nouvelle fenêtre").FillEqually().Label("Lire les vidéos du Mac")
+			})
+		})
 	})
 }
 
@@ -272,7 +291,7 @@ func note(text func() string, warn bool) {
 
 // wake has the windows open draw what changed outside of their handlers.
 func (a *app) wake() {
-	wins := []*mygo.Window{a.win, a.statsWin, a.settingsWin, a.wrappedWin}
+	wins := []*mygo.Window{a.win, a.statsWin, a.settingsWin, a.wrappedWin, a.playerWin}
 	for _, w := range slices.DeleteFunc(wins, func(w *mygo.Window) bool { return w == nil || w.IsDestroyed() }) {
 		w.Update(func() {})
 	}

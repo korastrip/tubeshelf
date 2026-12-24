@@ -29,6 +29,9 @@ type settings struct {
 	// Ahead downloads the next AheadCount videos before they are asked for.
 	Ahead      bool `json:"downloadAhead,omitempty"`
 	AheadCount int  `json:"downloadAheadCount"`
+	// PlayerWindow plays the videos of the Mac in a window of their own
+	// rather than over the app's.
+	PlayerWindow bool `json:"playerWindow,omitempty"`
 }
 
 func (a *app) settingsPath() string { return filepath.Join(filepath.Dir(a.path), "settings.json") }

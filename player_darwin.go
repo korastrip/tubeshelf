@@ -13,6 +13,7 @@ import (
 	"github.com/ebitengine/purego"
 	"github.com/ebitengine/purego/objc"
 
+	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 	// It has the windows show views of the platform (ui.NativeView).
 	_ "github.com/egoist/mygo/native"
@@ -283,6 +284,13 @@ func (e *avEngine) Close() {
 		e.player.Send(objcSel("replaceCurrentItemWithPlayerItem:"), objc.ID(0))
 		e.player.Send(objcSel("release"))
 		e.item.Send(objcSel("release"))
+	})
+}
+
+// keepShape has a window keep the video's shape as it is resized.
+func keepShape(w *mygo.Window, width, height float64) {
+	withPool(func() {
+		objc.ID(w.NativeHandle()).Send(objcSel("setContentAspectRatio:"), nsSize{width, height})
 	})
 }
 

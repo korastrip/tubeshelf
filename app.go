@@ -126,6 +126,7 @@ type app struct {
 	player     *ui.Signal[*player]
 	prefs      playerPrefs
 	playerFull bool
+	playerWin  *mygo.Window // while the video has a window of its own
 	// frontPlayer brings the player's window to the front, opening it with
 	// the app in the menu bar alone. Tests replace it.
 	frontPlayer func()
@@ -177,7 +178,7 @@ func newApp(path string) *app {
 		prefs:         newPlayerPrefs(),
 	}
 	a.settings = ui.NewSignal(loadSettings(a.settingsPath()))
-	a.frontPlayer = a.showWindow
+	a.frontPlayer = a.showPlayer
 	a.typing = ui.NewSignal(false)
 	a.toasts = ui.NewSignalFunc[[]toast](nil, nil)
 	a.shownMemo = ui.NewMemoFunc(a.shown, slices.Equal)

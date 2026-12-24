@@ -90,5 +90,9 @@ func (a *app) openWindow() {
 		Vibrancy:    mygo.VibrancyGlass,
 		Content:     ui.View(a.view),
 	})
-	a.win.OnClosed(func() { a.closePlayer() })
+	a.win.OnClosed(func() {
+		if p := a.player.Peek(); p != nil && !p.own {
+			a.closePlayer()
+		}
+	})
 }

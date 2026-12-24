@@ -117,6 +117,27 @@ func (sp *Space) nextIn(it Item, t *Track) (nextUp, bool) {
 	return nextUp{}, false
 }
 
+// nextAfter is what follows a video played from an item: the next one not
+// checked after it, else the first left in the item, else what comes next
+// in the other items, in the home page's order.
+func (sp *Space) nextAfter(itemID, videoID string) (nextUp, bool) {
+	if it, t := sp.item(itemID), sp.Tracks[itemID]; it != nil && t != nil {
+		i := slices.IndexFunc(t.Videos, func(v Video) bool { return v.ID == videoID })
+		if next, ok := sp.nextIn(*it, &Track{Videos: t.Videos[i+1:]}); ok {
+			return next, true
+		}
+		if next, ok := sp.nextIn(*it, t); ok && next.Key != videoID {
+			return next, true
+		}
+	}
+	for _, next := range sp.upNext(len(sp.Items)) {
+		if next.Item.ID != itemID && next.Key != videoID {
+			return next, true
+		}
+	}
+	return nextUp{}, false
+}
+
 // homeView is the home page: what comes next, as cards.
 func (a *app) homeView() {
 	next := ui.NewMemoFunc(func() []nextUp { return a.space().upNext(homeCount) }, func(x, y []nextUp) bool {

@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-// The player: one video of the Mac at a time, over the app's window. It
-// starts where the user stopped, and the video is checked once most of it
+// The player: one video of the Mac at a time, over the app's window or in
+// one of its own, as the settings say; both show the same view. It starts where the user stopped, and the video is checked once most of it
 // was played, or at its end. When the player cannot play it, the Mac's does.
 
 const (
@@ -30,6 +30,8 @@ const (
 	// endRoom is how close to its end a video that stopped is at its end,
 	// in seconds: the last frame starts a little before it.
 	endRoom = 0.5
+	// playerWidth is how wide the player's own window opens.
+	playerWidth = 960
 )
 
 var playerRates = []float64{0.5, 0.75, 1, 1.25, 1.5, 1.75, 2}
@@ -64,21 +66,22 @@ type videoEngine interface {
 // player is the video being played. What its view shows is in signals,
 // which follow the engine at each tick.
 type player struct {
-	eng             videoEngine
-	id, path, title string
-	space, item     string // the playlist it plays from, "" for none
-	start           float64
-	ready, left     bool
-	checked         bool
-	kept            time.Time
-	pos, dur, at    *ui.Signal[float64] // at is the time bar's
-	playing, ended  *ui.Signal[bool]
-	fast            *ui.Signal[bool] // Space is held
-	subs            *ui.Signal[[]string]
-	sub             *ui.Signal[int]
-	seekTo          float64 // where a seek under way goes, -1 for none
-	seekUntil       time.Time
-	stop            chan struct{}
+	eng                 videoEngine
+	id, path, title     string
+	space, item         string // the playlist it plays from, "" for none
+	own                 bool   // in a window of its own
+	start               float64
+	ready, left, shaped bool
+	checked             bool
+	kept                time.Time
+	pos, dur, at        *ui.Signal[float64] // at is the time bar's
+	playing, ended      *ui.Signal[bool]
+	fast                *ui.Signal[bool] // Space is held
+	subs                *ui.Signal[[]string]
+	sub                 *ui.Signal[int]
+	seekTo              float64 // where a seek under way goes, -1 for none
+	seekUntil           time.Time
+	stop                chan struct{}
 }
 
 // playerPrefs is what a video takes from the one before.
@@ -114,7 +117,7 @@ func (a *app) playLocal(itemID, videoID, path string) {
 	if v, ok := a.local.Peek()[videoID]; ok && v.Title != "" {
 		title = v.Title
 	}
-	p := &player{eng: eng, id: videoID, path: path, title: title, space: a.lib.Active, item: itemID,
+	p := &player{own: a.settings.Peek().PlayerWindow, eng: eng, id: videoID, path: path, title: title, space: a.lib.Active, item: itemID,
 		start: a.positions()[videoID],
 		pos:   ui.NewSignal(0.0), dur: ui.NewSignal(0.0), at: ui.NewSignal(0.0),
 		playing: ui.NewSignal(true), ended: ui.NewSignal(false), fast: ui.NewSignal(false),
@@ -122,8 +125,10 @@ func (a *app) playLocal(itemID, videoID, path string) {
 		seekTo: -1, stop: make(chan struct{})}
 	eng.SetRate(a.prefs.rate.Peek())
 	a.applyVolume(p)
-	if old := a.player.Peek(); old != nil {
-		a.leavePlayer(old)
+	if old := a.player.Peek(); old != nil && old.own == p.own {
+		a.leavePlayer(old) // its window goes on with the next
+	} else {
+		a.closePlayer()
 	}
 	a.player.Set(p)
 	a.frontPlayer()
@@ -150,11 +155,79 @@ func (p *player) run(a *app) {
 	}
 }
 
+// showPlayer brings the player's window to the front, opening it with the
+// app in the menu bar alone.
+func (a *app) showPlayer() {
+	p := a.player.Peek()
+	if !p.own {
+		a.showWindow()
+		return
+	}
+	mygo.App.Focus()
+	if w := a.playerWindow(); w != nil {
+		if w.IsMinimized() {
+			w.Restore()
+		}
+		w.SetTitle(p.title)
+		w.Show()
+		w.Focus()
+		return
+	}
+	w := mygo.NewWindow(mygo.WindowOptions{
+		Title:                p.title,
+		Width:                playerWidth,
+		Height:               playerWidth * 9 / 16,
+		MinWidth:             480,
+		MinHeight:            270,
+		TitleBarStyle:        mygo.TitleBarHiddenInset,
+		TrafficLightPosition: trafficLights,
+		BackgroundColor:      "#000000",
+		Content:              ui.View(a.playerWindowView),
+	})
+	a.playerWin = w
+	w.OnClosed(func() {
+		if a.playerWin == w {
+			a.playerWin = nil
+			a.closePlayer()
+		}
+	})
+}
+
+// playerIn is the video played in a window of its own, or over the app's.
+func (a *app) playerIn(own bool) *player {
+	if p := a.player.Get(); p != nil && p.own == own {
+		return p
+	}
+	return nil
+}
+
+// playerWindow is the window the video plays in, while it is open.
 func (a *app) playerWindow() *mygo.Window {
-	if a.win == nil || a.win.IsDestroyed() {
+	w := a.win
+	if p := a.player.Peek(); p != nil && p.own {
+		w = a.playerWin
+	}
+	if w == nil || w.IsDestroyed() {
 		return nil
 	}
-	return a.win
+	return w
+}
+
+// shapePlayer gives a window of the player's own the video's shape, as wide
+// as it opened, within the screen.
+func (a *app) shapePlayer(p *player, width, height float64) {
+	w := a.playerWindow()
+	if !p.own || p.shaped || width <= 0 || height <= 0 || w == nil {
+		return
+	}
+	p.shaped = true
+	if !w.IsFullScreen() {
+		area := mygo.Screen.DisplayMatching(w.Bounds()).WorkArea
+		k := min(playerWidth/width, float64(area.Width)*0.9/width, float64(area.Height)*0.9/height)
+		w.SetContentSize(int(math.Round(width*k)), int(math.Round(height*k)))
+		w.Center()
+	}
+	keepShape(w, width, height)
 }
 
 // inPlayer runs fn as the player's window runs its handlers, for it to
@@ -182,6 +255,7 @@ func (a *app) tickPlayer(p *player, st videoState, now time.Time) {
 		return
 	}
 	p.dur.Set(st.Dur)
+	a.shapePlayer(p, st.Width, st.Height)
 	if !p.ready {
 		p.ready = true
 		a.readSubtitles(p)
@@ -207,6 +281,7 @@ func (a *app) tickPlayer(p *player, st videoState, now time.Time) {
 	if !p.checked && (ended || st.Dur > 0 && st.Pos >= st.Dur*watchedShare) {
 		p.checked = true
 		a.markWatched(p.space, p.item, p.id)
+		a.wake()
 	}
 	p.ended.Set(ended)
 }
@@ -314,15 +389,35 @@ func (a *app) showSubtitles(p *player, i int) {
 	p.eng.ShowSubtitles(i)
 }
 
+// playAfter opens what comes after the video, which leaves the player when
+// it opens in the browser.
+func (a *app) playAfter(p *player, x nextUp) {
+	if !a.playsHere(x) {
+		a.closePlayer()
+		a.openURL(x.URL)
+		return
+	}
+	path, _ := a.peekLocal(x.Key)
+	a.playLocal(x.Item.ID, x.Key, path)
+	if now := a.player.Peek(); now != nil {
+		now.space = p.space // the space shown may have changed since
+	}
+}
+
 // closePlayer stops the video, and tells whether there was one.
 func (a *app) closePlayer() bool {
 	p := a.player.Peek()
 	if p == nil {
 		return false
 	}
+	w := a.playerWindow()
 	a.leavePlayer(p)
 	a.player.Set(nil)
-	if w := a.playerWindow(); a.playerFull && w != nil {
+	if p.own {
+		if a.playerWin = nil; w != nil {
+			w.Destroy()
+		}
+	} else if a.playerFull && w != nil {
 		w.SetFullScreen(false)
 	}
 	a.playerFull = false

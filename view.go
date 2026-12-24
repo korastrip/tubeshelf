@@ -26,14 +26,14 @@ func (a *app) view() {
 	// view is made.
 	a.c.Post(a.fetchMissing)
 	a.watchFile()
-	playing := func() bool { return a.player.Get() != nil }
+	playing := func() bool { return a.playerIn(false) != nil }
 	ui.Box().Style(fill).Hidden(playing).Children(func() {
 		ui.Row().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Right(0), s.Bottom(0), s.Align(s.Stretch)).Children(func() {
 			ui.Column().Style(sidebarStyle).Material(glassPanel).Hidden(func() bool { return !a.sidebar.Get() }).Children(a.sidebarView)
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill)).Children(a.mainView)
 		})
 	})
-	ui.DynamicOn(a.player.Get, func(p *player) {
+	ui.DynamicOn(func() *player { return a.playerIn(false) }, func(p *player) {
 		if p != nil {
 			a.playerView(p)
 		}
